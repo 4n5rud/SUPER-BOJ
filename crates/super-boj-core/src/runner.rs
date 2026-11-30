@@ -34,14 +34,18 @@ pub enum Language {
     Cpp,
     Python,
     Java,
+    Javascript,
+    Ruby,
 }
 
-pub const LANGUAGES: [Language; 5] = [
+pub const LANGUAGES: [Language; 7] = [
     Language::Rust,
     Language::C,
     Language::Cpp,
     Language::Python,
     Language::Java,
+    Language::Javascript,
+    Language::Ruby,
 ];
 
 impl Language {
@@ -52,6 +56,8 @@ impl Language {
             Self::Cpp => "cpp",
             Self::Python => "python",
             Self::Java => "java",
+            Self::Javascript => "javascript",
+            Self::Ruby => "ruby",
         }
     }
 
@@ -61,6 +67,8 @@ impl Language {
             Self::C => (&["gcc-11", "gcc", "clang"], None),
             Self::Cpp => (&["g++-11", "g++", "clang++"], None),
             Self::Python => (&["python3.13", "python3"], None),
+            Self::Javascript => (&["node"], None),
+            Self::Ruby => (&["ruby"], None),
             Self::Java => {
                 let compiler = executable("javac")?;
                 let runtime =
@@ -78,6 +86,8 @@ impl Language {
             Self::Cpp => "Main.cc",
             Self::Python => "Main.py",
             Self::Java => "Main.java",
+            Self::Javascript => "Main.js",
+            Self::Ruby => "Main.rb",
         }
     }
 
@@ -100,6 +110,8 @@ impl Language {
             ],
             Self::Python => vec!["-W", "ignore", "-m", "py_compile", self.filename()],
             Self::Java => vec!["--release", "11", "-encoding", "UTF-8", self.filename()],
+            Self::Javascript => vec!["--check", self.filename()],
+            Self::Ruby => vec!["-c", self.filename()],
         }
         .into_iter()
         .map(std::ffi::OsString::from)
@@ -478,6 +490,13 @@ pub async fn run(request: Run, cancel: watch::Receiver<bool>) -> Result<Value> {
     let directory = tempfile::Builder::new().prefix("super-boj-").tempdir()?;
     let filename = request.language.filename();
     std::fs::write(directory.path().join(filename), request.source)?;
+    if matches!(request.language, Language::Javascript) {
+        // BOJ uses CommonJS. Keep package settings outside the test directory from affecting it.
+        std::fs::write(
+            directory.path().join("package.json"),
+            r#"{"type":"commonjs"}"#,
+        )?;
+    }
     let binary = directory.path().join(if cfg!(windows) {
         "solution.exe"
     } else {
@@ -521,6 +540,11 @@ pub async fn run(request: Run, cancel: watch::Receiver<bool>) -> Result<Value> {
             Language::Python => {
                 let mut cmd = command(compiler.clone(), directory.path());
                 cmd.args(["-W", "ignore", filename]);
+                cmd
+            }
+            Language::Javascript | Language::Ruby => {
+                let mut cmd = command(compiler.clone(), directory.path());
+                cmd.arg(filename);
                 cmd
             }
             Language::Java => {

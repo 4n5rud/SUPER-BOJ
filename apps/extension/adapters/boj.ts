@@ -135,6 +135,8 @@ export function submissionLanguage(label: string): Language | undefined {
     case 'c++17': return 'cpp';
     case 'python 3': return 'python';
     case 'java 11': return 'java';
+    case 'node.js': return 'javascript';
+    case 'ruby': return 'ruby';
     default: return undefined;
   }
 }

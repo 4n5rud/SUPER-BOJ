@@ -14,6 +14,8 @@ const profiles = {
   cpp: { label: 'C++', submissionLabel: 'C++17', template: '#include <iostream>\n\nint main() {\n    return 0;\n}\n', tool: 'GCC 11.1.0' },
   python: { label: 'Python', submissionLabel: 'Python 3', template: '', tool: 'Python 3.13.1' },
   java: { label: 'Java', submissionLabel: 'Java 11', template: 'public class Main {\n    public static void main(String[] args) {\n        \n    }\n}\n', tool: 'JDK 11' },
+  javascript: { label: 'JavaScript', submissionLabel: 'node.js', template: '', tool: 'Node.js' },
+  ruby: { label: 'Ruby', submissionLabel: 'Ruby', template: '', tool: 'Ruby' },
 };
 const context = z.object({ problem: problemSchema.nullable(), rows: z.array(statusSchema).nullable() });
 const toolchains = z.object({ toolchains: z.array(z.object({ language: z.string(), available: z.boolean(), version: z.string().optional() })) });

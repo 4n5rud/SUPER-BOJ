@@ -23,8 +23,8 @@ test('reads only a matched pair of samples from an official problem page', () =>
 });
 
 test('matches supported BOJ language labels to the corresponding profiles', () => {
-  expect(['Rust 2021', 'Rust', 'C11', 'C++17', 'Python 3', 'Java 11'].map(submissionLanguage))
-    .toEqual(['rust', 'rust', 'c', 'cpp', 'python', 'java']);
+  expect(['Rust 2021', 'Rust', 'C11', 'C++17', 'Python 3', 'Java 11', 'node.js', 'Ruby'].map(submissionLanguage))
+    .toEqual(['rust', 'rust', 'c', 'cpp', 'python', 'java', 'javascript', 'ruby']);
   expect(['PyPy3', 'C++20', 'Java 8', 'Kotlin'].map(submissionLanguage))
     .toEqual([undefined, undefined, undefined, undefined]);
 });
@@ -41,7 +41,7 @@ test('selects accepted BOJ variants for source sync with the correct language fa
     ['Python 2', 'python'], ['PyPy2', 'python'], ['PyPy3', 'python'],
     ['Java 8', 'java'], ['Java 8 (OpenJDK)', 'java'], ['Java 15', 'java'],
   ] as const;
-  const rows = [...variants.map(([label]) => label), 'Ruby', 'C++27'].map((language, index) => ({
+  const rows = [...variants.map(([label]) => label), 'Kotlin (JVM)', 'C++27'].map((language, index) => ({
     submissionId: String(index + 1), accountContext: 'alice', problemId: 1330,
     rawVerdict: 'Accepted', language, submittedAt: '2026-11-28T00:00:00.000Z',
     memoryKb: null, executionTimeMs: null,

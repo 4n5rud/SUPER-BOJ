@@ -65,6 +65,14 @@
     "accepted": true
   },
   {
+    "request": {"protocolVersion":1,"requestId":"8f918d3c-9d41-4944-8b07-b72eb7e4c940","type":"CREATE_SUBMISSION_INTENT","payload":{"intentId":"b55c27ae-3f8b-4fc7-86f9-7aaa398af9d4","accountContext":"fixture_user","problemId":1000,"problemTitle":"A+B","source":"console.log(3)","language":"javascript"}},
+    "accepted": true
+  },
+  {
+    "request": {"protocolVersion":1,"requestId":"8f918d3c-9d41-4944-8b07-b72eb7e4c941","type":"CREATE_SUBMISSION_INTENT","payload":{"intentId":"b55c27ae-3f8b-4fc7-86f9-7aaa398af9d5","accountContext":"fixture_user","problemId":1000,"problemTitle":"A+B","source":"puts 3","language":"ruby"}},
+    "accepted": true
+  },
+  {
     "request": {"protocolVersion":1,"requestId":"8f918d3c-9d41-4944-8b07-b72eb7e4c93f","type":"GET_PENDING_INTENTS","payload":{"accountContext":"fixture_user","problemId":1000,"language":"kotlin"}},
     "accepted": false,
     "errorCode": "INVALID_MESSAGE"

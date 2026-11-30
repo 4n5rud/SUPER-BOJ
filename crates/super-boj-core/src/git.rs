@@ -632,7 +632,7 @@ fn next_job(db: &Connection, repo: &Repository) -> Result<Option<Job>> {
     use crate::runner::Language;
     Ok(db.query_row(
         "WITH filenames(language, filename) AS (
-            VALUES ('rust',?2), ('c',?3), ('cpp',?4), ('python',?5), ('java',?6)
+            VALUES ('rust',?2), ('c',?3), ('cpp',?4), ('python',?5), ('java',?6), ('javascript',?7), ('ruby',?8)
          )
          SELECT j.id, s.problem_id, s.boj_submission_id, s.source_code, s.revision,
                 json_object('schemaVersion',1,'problemId',s.problem_id,'problemTitle',p.title,
@@ -654,7 +654,7 @@ fn next_job(db: &Connection, repo: &Repository) -> Result<Option<Job>> {
              ))
          ORDER BY j.working_revision IS NULL, j.id LIMIT 1",
         params![repo.id, Language::Rust.filename(), Language::C.filename(), Language::Cpp.filename(),
-            Language::Python.filename(), Language::Java.filename()],
+            Language::Python.filename(), Language::Java.filename(), Language::Javascript.filename(), Language::Ruby.filename()],
         |row| Ok(Job {
             id:row.get(0)?,problem_id:row.get(1)?,submission:row.get(2)?,source:row.get(3)?,
             revision:row.get(4)?,metadata:row.get(5)?,synced_revision:row.get(6)?,
@@ -1700,7 +1700,15 @@ mod tests {
         let mut fixture = Fixture::new();
         for (index, (language, filename)) in crate::runner::LANGUAGES
             .into_iter()
-            .zip(["main.rs", "Main.c", "Main.cc", "Main.py", "Main.java"])
+            .zip([
+                "main.rs",
+                "Main.c",
+                "Main.cc",
+                "Main.py",
+                "Main.java",
+                "Main.js",
+                "Main.rb",
+            ])
             .enumerate()
         {
             let id = 10001 + index as i64;

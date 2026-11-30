@@ -109,6 +109,8 @@ fn core_language_profiles_execute_when_their_tools_are_installed() {
         ("cpp", "#include <iostream>\nint main() { int a,b; std::cin>>a>>b; std::cout<<a+b<<'\\n'; }"),
         ("python", "a,b=map(int,input().split())\nprint(a+b)"),
         ("java", "import java.util.Scanner; public class Main { public static void main(String[] args) { Scanner s=new Scanner(System.in); System.out.println(s.nextInt()+s.nextInt()); } }"),
+        ("javascript", "const fs = require('node:fs'); const [a, b] = fs.readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number); console.log(a + b);"),
+        ("ruby", "a, b = STDIN.read.split.map(&:to_i); puts a + b"),
     ] {
         let profile = tools["toolchains"].as_array().unwrap().iter()
             .find(|item| item["language"] == language).expect(language);

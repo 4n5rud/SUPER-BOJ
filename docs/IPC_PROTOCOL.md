@@ -14,7 +14,7 @@
 {"protocolVersion":1,"requestId":"55c6f721-b304-4a89-a4b5-5a2a746baa90","type":"RESPONSE","ok":true,"payload":{"status":"PONG"}}
 ```
 
-오류 응답은 `ok:false`와 `error.code`, `error.message`, `error.retryable`을 전달합니다. 연결 시작 시 `HELLO`로 버전과 언어를 확인합니다. `HELLO` 응답의 `languages`는 `["rust","c","cpp","python","java"]`입니다. stdout은 프레임에만 사용합니다.
+오류 응답은 `ok:false`와 `error.code`, `error.message`, `error.retryable`을 전달합니다. 연결 시작 시 `HELLO`로 버전과 언어를 확인합니다. `HELLO` 응답의 `languages`는 `["rust","c","cpp","python","java","javascript","ruby"]`입니다. stdout은 프레임에만 사용합니다.
 
 응답에 다른 정수 프로토콜 버전이 있으면 확장은 `PROTOCOL_VERSION_MISMATCH`로 연결을 종료합니다. 연결이 끊기면 대기 중인 요청을 실패 처리합니다. 이후 새 요청을 받으면 100ms부터 최대 2초까지 지수적으로 대기한 뒤 다시 연결하며, `HELLO` 성공 시 대기 시간을 초기화합니다.
 
@@ -44,7 +44,7 @@
 
 ## 실행 언어
 
-`language`는 `rust`, `c`, `cpp`, `python`, `java` 중 하나입니다. `GET_TOOLCHAINS`는 `{toolchains: [{language, available, path, version}]}`을 반환합니다. 도구를 찾지 못한 언어는 `path`와 `version` 없이 `available:false`입니다. 그 언어를 실행하면 `status:"TOOLCHAIN_NOT_FOUND"`를 반환합니다. 언어별 명령은 [실행 언어 결정](decisions/0007-language-profiles.md)에 있습니다.
+`language`는 `rust`, `c`, `cpp`, `python`, `java`, `javascript`, `ruby` 중 하나입니다. `GET_TOOLCHAINS`는 `{toolchains: [{language, available, path, version}]}`을 반환합니다. 도구를 찾지 못한 언어는 `path`와 `version` 없이 `available:false`입니다. 그 언어를 실행하면 `status:"TOOLCHAIN_NOT_FOUND"`를 반환합니다. 언어별 명령은 [실행 언어 결정](decisions/0007-language-profiles.md)에 있습니다.
 
 제출 준비, 준비 기록 조회, 제출 확인은 같은 `language`를 사용합니다. 기존 v1 요청과의 호환을 위해 생략하면 `rust`로 처리합니다. Rust 외 제출 연결에는 확장과 로컬 Core를 함께 업데이트해야 합니다. Core는 요청 언어가 준비 기록과 일치하는지 확인합니다.
 

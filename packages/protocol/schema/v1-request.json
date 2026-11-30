@@ -122,7 +122,9 @@
                 "c",
                 "cpp",
                 "python",
-                "java"
+                "java",
+                "javascript",
+                "ruby"
               ]
             },
             "source": {
@@ -208,7 +210,9 @@
                 "c",
                 "cpp",
                 "python",
-                "java"
+                "java",
+                "javascript",
+                "ruby"
               ]
             },
             "source": {
@@ -376,7 +380,9 @@
                 "c",
                 "cpp",
                 "python",
-                "java"
+                "java",
+                "javascript",
+                "ruby"
               ]
             },
             "problemTitle": {
@@ -449,7 +455,9 @@
                 "c",
                 "cpp",
                 "python",
-                "java"
+                "java",
+                "javascript",
+                "ruby"
               ]
             },
             "source": {
@@ -566,7 +574,9 @@
                 "c",
                 "cpp",
                 "python",
-                "java"
+                "java",
+                "javascript",
+                "ruby"
               ]
             },
             "source": {
@@ -748,7 +758,9 @@
                 "c",
                 "cpp",
                 "python",
-                "java"
+                "java",
+                "javascript",
+                "ruby"
               ]
             }
           },
