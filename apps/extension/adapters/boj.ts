@@ -20,10 +20,20 @@ export const problemSchema = z.object({
 export type Problem = z.infer<typeof problemSchema>;
 
 export function account(document: Document, url: URL) {
-  // The authenticated header's logout control and account link must agree.
+  // BOJ can handle logout in JavaScript, leaving the control's href as "#".
   const logout = document.querySelector<HTMLAnchorElement>('a[href^="/logout"]');
-  const profile = logout?.closest('ul')?.querySelector<HTMLAnchorElement>('a[href^="/user/"]');
-  const match = profile && siteUrl(new URL(profile.getAttribute('href')!, url).href)?.pathname.match(/^\/user\/([a-zA-Z0-9_]{1,50})$/);
+  const profile = document.querySelector<HTMLAnchorElement>('a.username[href]')
+    ?? logout?.closest('ul')?.querySelector<HTMLAnchorElement>('a[href^="/user/"]');
+  const href = profile?.getAttribute('href');
+  if (!href) return null;
+  let target: URL;
+  try {
+    target = new URL(href, url);
+  } catch {
+    return null;
+  }
+  if (target.origin !== url.origin) return null;
+  const match = target.pathname.match(/^\/user\/([a-zA-Z0-9_]{1,50})$/);
   return match?.[1]?.toLowerCase() ?? null;
 }
 

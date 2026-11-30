@@ -1,6 +1,16 @@
 // @vitest-environment jsdom
 import { expect, test } from 'vitest';
-import { acceptedRows, autoSyncLanguage, parseProblem, parseStatus, problemTitle, submissionLanguage } from '../adapters/boj';
+import { acceptedRows, account, autoSyncLanguage, parseProblem, parseStatus, problemTitle, submissionLanguage } from '../adapters/boj';
+
+test('reads the signed-in account from the BOJ header with a script-driven logout link', () => {
+  const url = new URL('https://acmicpc.net/status?user_id=bob');
+  document.body.innerHTML = '<header><ul><li><a class="username" href="/user/Alice">Alice</a></li><li><a href="#">로그아웃</a></li></ul></header><a href="/user/bob">bob</a>';
+  expect(account(document, url)).toBe('alice');
+  document.querySelector('.username')?.setAttribute('href', 'https://www.acmicpc.net/user/Alice');
+  expect(account(document, url)).toBeNull();
+  document.querySelector('.username')?.remove();
+  expect(account(document, url)).toBeNull();
+});
 
 test('reads only a matched pair of samples from an official problem page', () => {
   document.body.innerHTML = '<span id="problem_title">Test</span><pre id="sample-input-1">1 2\n</pre><pre id="sample-output-1">3\n</pre>';
