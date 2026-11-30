@@ -282,7 +282,12 @@ async fn probe(language: Language) -> Value {
         _ => "--version",
     });
     let (_cancel, receiver) = watch::channel(false);
-    match execute(cmd, String::new(), 3000, receiver).await {
+    let timeout_ms = if matches!(language, Language::Swift) {
+        15_000
+    } else {
+        3_000
+    };
+    match execute(cmd, String::new(), timeout_ms, receiver).await {
         Ok(result) if result.success => {
             let version = if result.stdout.is_empty() {
                 &result.stderr
@@ -550,6 +555,12 @@ pub async fn run(request: Run, cancel: watch::Receiver<bool>) -> Result<Value> {
             ("GOSUMDB", "off"),
             ("CGO_ENABLED", "0"),
         ]);
+        #[cfg(windows)]
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            compile.env("LOCALAPPDATA", local);
+        } else {
+            compile.env("GOCACHE", directory.path().join("go-cache"));
+        }
     }
     let compiled = execute(
         compile,
