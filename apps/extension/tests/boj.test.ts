@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, test } from 'vitest';
-import { acceptedRows, parseProblem, parseStatus, problemTitle, submissionLanguage } from '../adapters/boj';
+import { acceptedRows, autoSyncLanguage, parseProblem, parseStatus, problemTitle, submissionLanguage } from '../adapters/boj';
 
 test('reads only a matched pair of samples from an official problem page', () => {
   document.body.innerHTML = '<span id="problem_title">Test</span><pre id="sample-input-1">1 2\n</pre><pre id="sample-output-1">3\n</pre>';
@@ -17,6 +17,27 @@ test('matches supported BOJ language labels to the corresponding profiles', () =
     .toEqual(['rust', 'rust', 'c', 'cpp', 'python', 'java']);
   expect(['PyPy3', 'C++20', 'Java 8', 'Kotlin'].map(submissionLanguage))
     .toEqual([undefined, undefined, undefined, undefined]);
+});
+
+test('selects accepted BOJ variants for source sync with the correct language family', () => {
+  const variants = [
+    ['Rust 2015', 'rust'], ['Rust 2024', 'rust'],
+    ['C90', 'c'], ['C99', 'c'], ['C2x', 'c'],
+    ['C90 (Clang)', 'c'], ['C99 (Clang)', 'c'], ['C11 (Clang)', 'c'], ['C2x (Clang)', 'c'],
+    ['C++98', 'cpp'], ['C++11', 'cpp'], ['C++14', 'cpp'],
+    ['C++20', 'cpp'], ['C++23', 'cpp'], ['C++26', 'cpp'],
+    ['C++98 (Clang)', 'cpp'], ['C++11 (Clang)', 'cpp'], ['C++14 (Clang)', 'cpp'],
+    ['C++17 (Clang)', 'cpp'], ['C++20 (Clang)', 'cpp'],
+    ['Python 2', 'python'], ['PyPy2', 'python'], ['PyPy3', 'python'],
+    ['Java 8', 'java'], ['Java 8 (OpenJDK)', 'java'], ['Java 15', 'java'],
+  ] as const;
+  const rows = [...variants.map(([label]) => label), 'Ruby', 'C++27'].map((language, index) => ({
+    submissionId: String(index + 1), accountContext: 'alice', problemId: 1330,
+    rawVerdict: 'Accepted', language, submittedAt: '2026-11-28T00:00:00.000Z',
+    memoryKb: null, executionTimeMs: null,
+  }));
+  const selected = acceptedRows(rows, 'alice', Date.parse('2026-11-27T08:00:00.000Z'));
+  expect(selected.map(({ language }) => [language, autoSyncLanguage(language)])).toEqual(variants);
 });
 
 test('reads reordered status columns and a language with a source action label', () => {
@@ -41,7 +62,7 @@ test('selects only the signed-in user\'s accepted rows in supported languages', 
   const row = { submissionId: '1', accountContext: 'alice', problemId: 1330, rawVerdict: '맞았습니다!!',
     language: 'Python 3', submittedAt: null, memoryKb: null, executionTimeMs: null };
   const rows = [row, { ...row, submissionId: '2', accountContext: 'bob' }, { ...row, submissionId: '3', rawVerdict: '틀렸습니다' },
-    { ...row, submissionId: '4', language: 'PyPy3' }, { ...row, submissionId: '5', language: 'Rust 2021' }];
+    { ...row, submissionId: '4', language: 'Kotlin (JVM)' }, { ...row, submissionId: '5', language: 'Rust 2021' }];
   expect(acceptedRows(rows, 'alice').map((item) => item.submissionId)).toEqual(['1', '5']);
   const stamped = (id: string, submittedAt: string | null, rawVerdict = '맞았습니다!!') => ({ ...row, submissionId: id, submittedAt, rawVerdict });
   const since = Date.parse('2026-11-27T08:00:00.000Z');

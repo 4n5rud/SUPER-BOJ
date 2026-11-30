@@ -131,6 +131,39 @@ export function submissionLanguage(label: string): Language | undefined {
 
 export const acceptedVerdict = '맞았습니다!!';
 
+// Source sync only needs the language family to store the original file.
+export function autoSyncLanguage(label: string): Language | undefined {
+  switch (label.trim().toLowerCase()) {
+    case 'rust 2015':
+    case 'rust 2024': return 'rust';
+    case 'c90':
+    case 'c99':
+    case 'c2x':
+    case 'c90 (clang)':
+    case 'c99 (clang)':
+    case 'c11 (clang)':
+    case 'c2x (clang)': return 'c';
+    case 'c++98':
+    case 'c++11':
+    case 'c++14':
+    case 'c++20':
+    case 'c++23':
+    case 'c++26':
+    case 'c++98 (clang)':
+    case 'c++11 (clang)':
+    case 'c++14 (clang)':
+    case 'c++17 (clang)':
+    case 'c++20 (clang)': return 'cpp';
+    case 'python 2':
+    case 'pypy2':
+    case 'pypy3': return 'python';
+    case 'java 8':
+    case 'java 8 (openjdk)':
+    case 'java 15': return 'java';
+    default: return submissionLanguage(label);
+  }
+}
+
 /** The Korean and English BOJ screens word an accepted result differently. */
 export const isAcceptedVerdict = (raw: string) => raw === acceptedVerdict || raw === 'Accepted';
 
@@ -140,7 +173,7 @@ export const isAcceptedVerdict = (raw: string) => raw === acceptedVerdict || raw
  */
 export function acceptedRows(rows: Status[], me: string, since?: number) {
   return rows.filter((row) => row.accountContext === me && isAcceptedVerdict(row.rawVerdict)
-    && submissionLanguage(row.language) !== undefined
+    && autoSyncLanguage(row.language) !== undefined
     && (since === undefined || (row.submittedAt !== null && Date.parse(row.submittedAt) >= since)));
 }
 

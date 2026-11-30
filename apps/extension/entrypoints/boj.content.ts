@@ -1,5 +1,5 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { account, acceptedRows, acceptedVerdict, matches, parseProblem, parseStatus, problemTitle, siteUrl, submissionLanguage, type Status } from '../adapters/boj';
+import { account, acceptedRows, acceptedVerdict, autoSyncLanguage, matches, parseProblem, parseStatus, problemTitle, siteUrl, type Status } from '../adapters/boj';
 
 const uploadedKey = 'uploadedSubmissions';
 const maxRemembered = 500;
@@ -66,7 +66,7 @@ async function text(path: string, expectCode: boolean) {
 }
 
 async function upload(row: Status) {
-  const language = submissionLanguage(row.language);
+  const language = autoSyncLanguage(row.language);
   if (!language) return;
   const source = await text(`/source/download/${row.submissionId}`, true);
   const title = problemTitle(await text(`/problem/${row.problemId}`, false));
