@@ -2,7 +2,7 @@ import { defineBackground } from 'wxt/utils/define-background';
 import { z } from 'zod';
 import { isAcceptedVerdict, problemSchema, siteUrl, statusSchema } from '../adapters/boj';
 import { NativeClient } from '../adapters/native';
-import { readGithubSession } from '../adapters/github';
+import { githubSessionKey, readGithubSession } from '../adapters/github';
 
 import { nativeCommandSchema, payloadSchemas } from '../adapters/protocol';
 
@@ -58,7 +58,7 @@ export default defineBackground(() => {
         try {
           const session = await readGithubSession();
           if (message.type === 'GITHUB_SIGN_OUT') {
-            await chrome.storage.session.remove('githubSession');
+            await chrome.storage.session.remove(githubSessionKey);
             if (session?.remoteUrl) await native.request('SET_GITHUB_AUTH', { auth: null });
             return { signedOut: true };
           }
@@ -71,12 +71,12 @@ export default defineBackground(() => {
           await native.request('SET_GITHUB_AUTH', { auth: authorization(session, target.remoteUrl) });
           let result: unknown;
           try {
-            result = await native.request('CONFIGURE_REPOSITORY', target);
+            result = await native.request('CONFIGURE_REPOSITORY', { ...target, githubApi: true });
           } catch (error) {
             await native.request('SET_GITHUB_AUTH', { auth: authorization(session) }).catch(() => undefined);
             throw error;
           }
-          await chrome.storage.session.set({ githubSession: { ...session, remoteUrl: target.remoteUrl } });
+          await chrome.storage.session.set({ [githubSessionKey]: { ...session, remoteUrl: target.remoteUrl } });
           await recordAutoUploadSince(target.autoSync);
           return result;
         } finally {

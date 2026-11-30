@@ -120,6 +120,7 @@ pub fn open() -> Result<Connection, StoreError> {
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_submissions.sql"),
     include_str!("../migrations/002_git.sql"),
+    include_str!("../migrations/003_github_api.sql"),
 ];
 
 #[derive(Deserialize)]

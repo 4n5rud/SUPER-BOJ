@@ -1,3 +1,4 @@
+use crate::github_api::{auth_error, GithubApi, GithubWriter};
 use crate::storage::{data_dir, open, StoreError};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::Deserialize;
@@ -69,6 +70,7 @@ struct Configure {
     remote_url: String,
     branch: String,
     auto_sync: bool,
+    github_api: Option<bool>,
 }
 
 #[derive(Default, Deserialize)]
@@ -124,6 +126,7 @@ struct Repository {
     branch: String,
     path: PathBuf,
     auto_sync: bool,
+    github_api: bool,
     head: String,
 }
 
@@ -280,12 +283,15 @@ impl Git {
                 "push.followTags=false",
             ])
             .stdin(Stdio::null());
-        if cfg!(test) {
+        if cfg!(test) || matches!(args.first(), Some(&("merge-tree" | "merge"))) {
+            // A remote .gitattributes file must not select a global custom merge driver or filter.
             command.env("GIT_CONFIG_NOSYSTEM", "1");
             command.env(
                 "GIT_CONFIG_GLOBAL",
                 if cfg!(windows) { "NUL" } else { "/dev/null" },
             );
+        }
+        if cfg!(test) {
             command.args([
                 "-c",
                 "protocol.file.allow=always",
@@ -389,7 +395,7 @@ impl Git {
 fn read_repository(db: &Connection) -> Result<Option<Repository>> {
     Ok(db
         .query_row(
-            "SELECT id, remote_url, branch, local_path, auto_sync, managed_head
+            "SELECT id, remote_url, branch, local_path, auto_sync, managed_head, github_api
          FROM repositories WHERE active = 1",
             [],
             |row| {
@@ -400,6 +406,7 @@ fn read_repository(db: &Connection) -> Result<Option<Repository>> {
                     path: PathBuf::from(row.get::<_, String>(3)?),
                     auto_sync: row.get(4)?,
                     head: row.get(5)?,
+                    github_api: row.get(6)?,
                 })
             },
         )
@@ -506,6 +513,13 @@ fn configure(db: &mut Connection, root: &Path, input: Configure) -> Result<Value
         return Err(invalid());
     }
     let _lease = lock(root)?;
+    let authorized = GITHUB_AUTH.lock().ok().is_some_and(|auth| {
+        auth.as_ref()
+            .is_some_and(|auth| auth.remote_url == remote && auth.expires_at > now_seconds())
+    });
+    if input.github_api == Some(true) && !authorized {
+        return Err(auth_error());
+    }
     let existing: Option<String> = db
         .query_row(
             "SELECT id FROM repositories WHERE remote_url = ?1 AND branch = ?2",
@@ -519,7 +533,15 @@ fn configure(db: &mut Connection, root: &Path, input: Configure) -> Result<Value
             "UPDATE repositories SET active = 0 WHERE active = 1 AND id <> ?1",
             [&id],
         )?;
-        tx.execute("UPDATE repositories SET active = 1, auto_sync = ?2, updated_at = unixepoch() WHERE id = ?1", params![id, input.auto_sync])?;
+        tx.execute("UPDATE repositories SET active=1,auto_sync=?2,github_api=coalesce(?3,github_api),updated_at=unixepoch() WHERE id=?1",
+            params![id, input.auto_sync, input.github_api])?;
+        if authorized {
+            tx.execute(
+                "UPDATE sync_jobs SET status='PENDING',retry_count=0,next_retry_at=0,last_error=NULL
+                 WHERE repository_id=?1 AND last_error='GIT_AUTH_FAILED'",
+                [&id],
+            )?;
+        }
         tx
     } else {
         let git = Git::new(root)?.for_remote(&remote);
@@ -529,15 +551,16 @@ fn configure(db: &mut Connection, root: &Path, input: Configure) -> Result<Value
         let tx = db.transaction()?;
         tx.execute("UPDATE repositories SET active = 0 WHERE active = 1", [])?;
         tx.execute(
-            "INSERT INTO repositories(id, remote_url, branch, local_path, auto_sync, managed_head)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO repositories(id, remote_url, branch, local_path, auto_sync, managed_head, github_api)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 id,
                 remote,
                 input.branch,
                 path.to_str().ok_or_else(invalid)?,
                 input.auto_sync,
-                head
+                head,
+                input.github_api.unwrap_or(false)
             ],
         )?;
         tx
@@ -601,6 +624,7 @@ struct Job {
     working_metadata: Option<String>,
     commit: Option<String>,
     pushed_sha: Option<String>,
+    api_parent: Option<String>,
     retries: i64,
 }
 
@@ -618,7 +642,7 @@ fn next_job(db: &Connection, repo: &Repository) -> Result<Option<Job>> {
                   'verdict',CASE WHEN s.verdict IN ('WAITING','JUDGING') THEN 'UNKNOWN' ELSE s.verdict END,
                   'rawVerdict',s.raw_verdict,'executionTimeMs',s.execution_time_ms,'memoryKb',s.memory_kb,
                   'submittedAt',s.submitted_at,'sourceFile',f.filename,'sourceHash',s.source_hash),
-                j.synced_revision,j.working_revision,j.working_metadata,j.commit_sha,j.pushed_sha,j.retry_count,f.filename
+                j.synced_revision,j.working_revision,j.working_metadata,j.commit_sha,j.pushed_sha,j.retry_count,f.filename,j.api_parent
          FROM sync_jobs j JOIN submissions s ON s.id=j.submission_id JOIN problems p ON p.id=s.problem_id
          LEFT JOIN filenames f ON f.language=s.language
          WHERE j.repository_id=?1 AND (
@@ -635,7 +659,7 @@ fn next_job(db: &Connection, repo: &Repository) -> Result<Option<Job>> {
             id:row.get(0)?,problem_id:row.get(1)?,submission:row.get(2)?,source:row.get(3)?,
             revision:row.get(4)?,metadata:row.get(5)?,synced_revision:row.get(6)?,
             working_revision:row.get(7)?,working_metadata:row.get(8)?,commit:row.get(9)?,
-            pushed_sha:row.get(10)?,retries:row.get(11)?,filename:row.get(12)?,
+            pushed_sha:row.get(10)?,retries:row.get(11)?,filename:row.get(12)?,api_parent:row.get(13)?,
         }),
     ).optional()?)
 }
@@ -990,7 +1014,19 @@ fn commit_attempt(
     Ok(committed)
 }
 
-fn push(git: &Git, repo: &Repository, commit: &str) -> Result<()> {
+enum PushOutcome {
+    Pushed,
+    RemoteMoved(String),
+}
+
+fn branch_conflict() -> StoreError {
+    failure(
+        "GIT_NON_FAST_FORWARD",
+        "The remote branch changed and could not be merged safely.",
+    )
+}
+
+fn push(git: &Git, repo: &Repository, commit: &str) -> Result<PushOutcome> {
     let refspec = format!("{commit}:refs/heads/{}", repo.branch);
     let output = git.run(
         &repo.path,
@@ -1004,7 +1040,7 @@ fn push(git: &Git, repo: &Repository, commit: &str) -> Result<()> {
         ],
     )?;
     if output.ok {
-        return Ok(());
+        return Ok(PushOutcome::Pushed);
     }
     let details = format!(
         "{}\n{}",
@@ -1014,39 +1050,39 @@ fn push(git: &Git, repo: &Repository, commit: &str) -> Result<()> {
     .to_ascii_lowercase();
     if details.contains("non-fast-forward") || details.contains("fetch first") {
         let branch = format!("refs/heads/{}", repo.branch);
-        let remote = git.run(&repo.path, &["ls-remote", "--refs", "origin", &branch])?;
-        let remote_id = remote
-            .text()
-            .split_once('\t')
-            .map(|(oid, _)| oid)
-            .filter(|oid| oid.len() == 40 && oid.bytes().all(|b| b.is_ascii_hexdigit()));
-        if remote.ok {
-            if let Some(oid) = remote_id {
-                // Fetch only into FETCH_HEAD when the new remote commit is absent locally.
-                if !git.run(&repo.path, &["cat-file", "-e", oid])?.ok {
-                    git.run(
-                        &repo.path,
-                        &[
-                            "fetch",
-                            "--no-tags",
-                            "--no-recurse-submodules",
-                            "origin",
-                            &branch,
-                        ],
-                    )?;
-                }
-                if git
-                    .run(&repo.path, &["merge-base", "--is-ancestor", commit, oid])?
-                    .ok
-                {
-                    return Ok(());
-                }
-            }
+        let tracking = format!("refs/remotes/origin/{}", repo.branch);
+        let previous = git.checked(&repo.path, &["rev-parse", "--verify", &tracking])?;
+        let fetch = git.run(
+            &repo.path,
+            &[
+                "fetch",
+                "--refmap=",
+                "--no-tags",
+                "--no-recurse-submodules",
+                "origin",
+                &branch,
+            ],
+        )?;
+        if !fetch.ok {
+            return Err(branch_conflict());
         }
-        return Err(failure(
-            "GIT_NON_FAST_FORWARD",
-            "The remote branch changed. Resolve branch divergence before retrying.",
-        ));
+        let remote = git.checked(
+            &repo.path,
+            &["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+        )?;
+        if git
+            .run(
+                &repo.path,
+                &["merge-base", "--is-ancestor", commit, remote.text()],
+            )?
+            .ok
+        {
+            return Ok(PushOutcome::Pushed);
+        }
+        if !is_ancestor(git, repo, previous.text(), remote.text())? {
+            return Err(branch_conflict());
+        }
+        return Ok(PushOutcome::RemoteMoved(remote.text().to_owned()));
     }
     if details.contains("authentication")
         || details.contains("permission denied")
@@ -1064,6 +1100,98 @@ fn push(git: &Git, repo: &Repository, commit: &str) -> Result<()> {
     ))
 }
 
+fn merge_push_commit(
+    git: &Git,
+    repo: &Repository,
+    job: &Job,
+    local: &str,
+    remote: &str,
+) -> Result<String> {
+    let merge = git.run(
+        &repo.path,
+        &["merge-tree", "--write-tree", "--no-messages", local, remote],
+    )?;
+    if !merge.ok {
+        return Err(branch_conflict());
+    }
+    let (source, metadata) = job_paths(repo, job)?;
+    if !git
+        .run(
+            &repo.path,
+            &[
+                "diff-tree",
+                "--quiet",
+                "-r",
+                local,
+                merge.text(),
+                "--",
+                &source,
+                &metadata,
+            ],
+        )?
+        .ok
+    {
+        return Err(branch_conflict());
+    }
+    let commit = git.checked(
+        &repo.path,
+        &[
+            "commit-tree",
+            merge.text(),
+            "-p",
+            local,
+            "-p",
+            remote,
+            "-m",
+            "Merge remote changes for SUPER_BOJ sync",
+        ],
+    )?;
+    Ok(commit.text().to_owned())
+}
+
+fn adopt_push_commit(
+    db: &Connection,
+    root: &Path,
+    git: &Git,
+    repo: &Repository,
+    current: &str,
+    candidate: &str,
+) -> Result<()> {
+    let head = verify_repository(git, root, repo)?;
+    check_worktree(git, repo, &[])?;
+    if candidate == current {
+        return if head == current {
+            Ok(())
+        } else {
+            Err(conflict())
+        };
+    }
+    let parents = git.checked(&repo.path, &["show", "-s", "--format=%P", candidate])?;
+    let mut parents = parents.text().split_whitespace();
+    if parents.next() != Some(current) || parents.next().is_none() || parents.next().is_some() {
+        return Err(conflict());
+    }
+    if head == current {
+        git.checked(
+            &repo.path,
+            &[
+                "merge",
+                "--ff-only",
+                "--no-edit",
+                "--no-autostash",
+                candidate,
+            ],
+        )?;
+    } else if head != candidate {
+        return Err(conflict());
+    }
+    db.execute(
+        "UPDATE repositories SET managed_head=?2 WHERE id=?1",
+        params![repo.id, candidate],
+    )?;
+    Ok(())
+}
+
 fn record_failure(db: &Connection, job: &Job, error: &StoreError) -> Result<()> {
     let retries = job.retries + 1;
     let status = match error.code {
@@ -1078,6 +1206,203 @@ fn record_failure(db: &Connection, job: &Job, error: &StoreError) -> Result<()> 
         params![job.id, status, retries, error.code, delay],
     )?;
     Ok(())
+}
+
+fn mark_pushed(db: &Connection, job: &Job, revision: i64, sha: &str) -> Result<()> {
+    db.execute(
+        "UPDATE sync_jobs SET
+            status=CASE WHEN ?2 = (SELECT revision FROM submissions WHERE id=submission_id)
+                        THEN 'PUSHED' ELSE 'PENDING' END,
+            synced_revision=?2,pushed_sha=?3,pushed_at=unixepoch(),working_revision=NULL,
+            working_metadata=NULL,api_parent=NULL,retry_count=0,last_error=NULL,
+            next_retry_at=0,updated_at=unixepoch() WHERE id=?1",
+        params![job.id, revision, sha],
+    )?;
+    Ok(())
+}
+
+fn fetch_api_head(git: &Git, repo: &Repository) -> Result<String> {
+    let branch = format!("refs/heads/{}", repo.branch);
+    let fetch = git.run(
+        &repo.path,
+        &[
+            "fetch",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "origin",
+            &branch,
+        ],
+    )?;
+    if !fetch.ok {
+        return Err(StoreError::new(
+            "GIT_PUSH_FAILED",
+            "Could not fetch the GitHub branch to verify the commit.",
+            true,
+        ));
+    }
+    let tip = git.checked(
+        &repo.path,
+        &["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+    )?;
+    Ok(tip.text().to_owned())
+}
+
+fn is_ancestor(git: &Git, repo: &Repository, ancestor: &str, head: &str) -> Result<bool> {
+    Ok(git
+        .run(&repo.path, &["merge-base", "--is-ancestor", ancestor, head])?
+        .ok)
+}
+
+fn check_api_directories(git: &Git, repo: &Repository, revision: &str, source: &str) -> Result<()> {
+    for (index, _) in source.match_indices('/') {
+        let directory = &source[..index];
+        let entry = git.run(
+            &repo.path,
+            &["cat-file", "-t", &format!("{revision}:{directory}")],
+        )?;
+        if entry.ok && entry.text() != "tree" {
+            return Err(conflict());
+        }
+    }
+    Ok(())
+}
+
+fn sync_via_api(
+    db: &mut Connection,
+    root: &Path,
+    git: &Git,
+    repo: &Repository,
+    job: &Job,
+    api: &impl GithubWriter,
+) -> Result<()> {
+    let head = verify_repository(git, root, repo)?;
+    check_worktree(git, repo, &[])?;
+    let revision = job.working_revision.unwrap_or(job.revision);
+    let metadata: Value =
+        serde_json::from_str(job.working_metadata.as_deref().unwrap_or(&job.metadata))
+            .map_err(|_| conflict())?;
+    if metadata["sourceHash"].as_str() != Some(crate::storage::hash(&job.source).as_str()) {
+        return Err(conflict());
+    }
+    let metadata_bytes = format!(
+        "{}\n",
+        serde_json::to_string_pretty(&metadata).map_err(|_| conflict())?
+    );
+    let (source, metadata_path) = job_paths(repo, job)?;
+    let existing = job.commit.as_deref().filter(|_| job.api_parent.is_some());
+    if head != repo.head && existing != Some(head.as_str()) {
+        return Err(conflict());
+    }
+    let mut target = fetch_api_head(git, repo)?;
+    let initial = job.synced_revision == 0;
+    let mut candidate = existing
+        .zip(job.api_parent.as_deref())
+        .map(|(commit, parent)| (commit.to_owned(), parent.to_owned()));
+    for attempt in 0..3 {
+        if let Some((commit, parent)) = &candidate {
+            if is_ancestor(git, repo, commit, &target)? {
+                if git
+                    .checked(&repo.path, &["show", "-s", "--format=%P", commit])?
+                    .text()
+                    != parent
+                    || !is_ancestor(git, repo, &head, commit)?
+                    || tree_file(git, repo, commit, &source)?.as_deref()
+                        != Some(job.source.as_bytes())
+                    || tree_file(git, repo, commit, &metadata_path)?.as_deref()
+                        != Some(metadata_bytes.as_bytes())
+                {
+                    return Err(conflict());
+                }
+                git.checked(
+                    &repo.path,
+                    &["merge", "--ff-only", "--no-edit", "--no-autostash", commit],
+                )?;
+                let tx = db.transaction()?;
+                tx.execute(
+                    "UPDATE repositories SET managed_head=?2 WHERE id=?1",
+                    params![repo.id, commit],
+                )?;
+                mark_pushed(&tx, job, revision, commit)?;
+                tx.commit()?;
+                return Ok(());
+            }
+        }
+        if attempt == 2 || head != repo.head || !is_ancestor(git, repo, &repo.head, &target)? {
+            return Err(branch_conflict());
+        }
+        if !candidate
+            .as_ref()
+            .is_some_and(|(_, parent)| parent == &target)
+        {
+            check_api_directories(git, repo, &target, &source)?;
+            let old_source = tree_file(git, repo, &target, &source)?;
+            let old_metadata = tree_file(git, repo, &target, &metadata_path)?;
+            let mut files = vec![(metadata_path.as_str(), metadata_bytes.as_str())];
+            if initial {
+                if old_source.is_some() || old_metadata.is_some() {
+                    return Err(conflict());
+                }
+                files.push((source.as_str(), job.source.as_str()));
+            } else {
+                let previous = job.pushed_sha.as_deref().ok_or_else(conflict)?;
+                if old_source.as_deref() != Some(job.source.as_bytes())
+                    || old_metadata.is_none()
+                    || !git
+                        .run(
+                            &repo.path,
+                            &[
+                                "diff-tree",
+                                "--quiet",
+                                "-r",
+                                previous,
+                                &target,
+                                "--",
+                                &source,
+                                &metadata_path,
+                            ],
+                        )?
+                        .ok
+                {
+                    return Err(conflict());
+                }
+            }
+            let verdict = metadata["verdict"].as_str().ok_or_else(conflict)?;
+            let message = format!(
+                "[BOJ-{}] #{} {verdict}\n\nSUPER-BOJ-Attempt: {}@{revision}",
+                job.problem_id, job.submission, job.submission
+            );
+            let sha = api.create_commit(&target, &message, &files)?;
+            db.execute(
+                "UPDATE sync_jobs SET status='PUSHING',working_revision=?2,working_metadata=?3,
+                    commit_sha=?4,api_parent=?5,updated_at=unixepoch() WHERE id=?1",
+                params![
+                    job.id,
+                    revision,
+                    job.working_metadata.as_deref().unwrap_or(&job.metadata),
+                    sha,
+                    target
+                ],
+            )?;
+            candidate = Some((sha, target.clone()));
+        }
+        let (commit, _) = candidate.as_ref().ok_or_else(conflict)?;
+        if STOP.load(Ordering::Relaxed) {
+            return Err(StoreError::new(
+                "GIT_TIMEOUT",
+                "The native connection ended.",
+                true,
+            ));
+        }
+        let advanced = api.advance_branch(&repo.branch, commit)?;
+        // Inspect the branch even when the API rejected the update. A commit already present
+        // on the branch is acknowledged only after fetching and verifying its contents.
+        let latest = fetch_api_head(git, repo)?;
+        if !advanced && target == latest {
+            return Err(branch_conflict());
+        }
+        target = latest;
+    }
+    Err(branch_conflict())
 }
 
 fn sync_one(
@@ -1100,13 +1425,12 @@ fn sync_one(
             params![job.id,revision,metadata],
         )?;
     }
-    let sha = if job.working_revision.is_some() && job.commit.is_some() {
-        let sha = job.commit.as_deref().ok_or_else(conflict)?;
-        let head = verify_repository(git, root, repo)?;
-        if head != repo.head || head != sha {
-            return Err(conflict());
-        }
-        check_worktree(git, repo, &[])?;
+    let mut sha = if let Some(sha) = job
+        .commit
+        .as_deref()
+        .filter(|_| job.working_revision.is_some())
+    {
+        adopt_push_commit(db, root, git, repo, &repo.head, sha)?;
         sha.to_owned()
     } else {
         db.execute(
@@ -1127,16 +1451,23 @@ fn sync_one(
         "UPDATE sync_jobs SET status='PUSHING',updated_at=unixepoch() WHERE id=?1",
         [job.id],
     )?;
-    push(git, repo, &sha)?;
-    db.execute(
-        "UPDATE sync_jobs SET
-            status=CASE WHEN ?2 = (SELECT revision FROM submissions WHERE id=submission_id)
-                        THEN 'PUSHED' ELSE 'PENDING' END,
-            synced_revision=?2,pushed_sha=?3,pushed_at=unixepoch(),working_revision=NULL,working_metadata=NULL,retry_count=0,last_error=NULL,
-            next_retry_at=0,updated_at=unixepoch() WHERE id=?1",
-        params![job.id,revision,sha],
-    )?;
-    Ok(())
+    for attempt in 0..=2 {
+        let PushOutcome::RemoteMoved(remote) = push(git, repo, &sha)? else {
+            break;
+        };
+        if attempt == 2 {
+            return Err(branch_conflict());
+        }
+        let merged = merge_push_commit(git, repo, job, &sha, &remote)?;
+        // Persist the candidate first so a restart can finish moving the managed branch.
+        db.execute(
+            "UPDATE sync_jobs SET commit_sha=?2 WHERE id=?1",
+            params![job.id, merged],
+        )?;
+        adopt_push_commit(db, root, git, repo, &sha, &merged)?;
+        sha = merged;
+    }
+    mark_pushed(db, job, revision, &sha)
 }
 
 fn sync_next(db: &mut Connection, root: &Path, manual: Option<Retry>) -> Result<()> {
@@ -1172,7 +1503,16 @@ fn sync_next(db: &mut Connection, root: &Path, manual: Option<Retry>) -> Result<
     }
     let result = Git::new(root).and_then(|git| {
         let git = git.for_remote(&repo.remote);
-        sync_one(db, root, &git, &repo, &job)
+        if job.api_parent.is_some() || (repo.github_api && job.working_revision.is_none()) {
+            let (_, web_url) = github_remote(&repo.remote).ok_or_else(invalid)?;
+            let slug = web_url
+                .strip_prefix("https://github.com/")
+                .ok_or_else(invalid)?;
+            let api = GithubApi::new(slug, &git.auth.as_ref().ok_or_else(auth_error)?.basic)?;
+            sync_via_api(db, root, &git, &repo, &job, &api)
+        } else {
+            sync_one(db, root, &git, &repo, &job)
+        }
     });
     if let Err(error) = result {
         if STOP.load(Ordering::Relaxed) {
@@ -1289,6 +1629,8 @@ mod tests {
             db.execute_batch(include_str!("../migrations/001_submissions.sql"))
                 .unwrap();
             db.execute_batch(include_str!("../migrations/002_git.sql"))
+                .unwrap();
+            db.execute_batch(include_str!("../migrations/003_github_api.sql"))
                 .unwrap();
             db.execute(
                 "INSERT INTO repositories(id,remote_url,branch,local_path,auto_sync,managed_head)
@@ -1430,6 +1772,259 @@ mod tests {
             )
             .unwrap();
         assert_eq!(files.text(), "BOJ/1000/attempts/10001/metadata.json");
+    }
+
+    #[test]
+    fn repository_configuration_accepts_legacy_payload_and_requires_oauth_for_api() {
+        let legacy = json!({"remoteUrl":"https://github.com/fixture/solutions","branch":"main","autoSync":true});
+        let parsed: Configure = serde_json::from_value(legacy.clone()).unwrap();
+        assert!(parsed.github_api.is_none());
+        let mut oauth = legacy;
+        oauth["githubApi"] = json!(true);
+        let parsed: Configure = serde_json::from_value(oauth).unwrap();
+        let fixture = Fixture::new();
+        let mut db = fixture.db;
+        let result = configure(&mut db, fixture.root.path(), parsed);
+        assert_eq!(result.unwrap_err().code, "GIT_AUTH_FAILED");
+    }
+
+    #[test]
+    fn github_api_retries_on_a_new_remote_tip_and_recovers_a_lost_acknowledgement() {
+        struct TestApi<'a> {
+            git: &'a Git,
+            repo: PathBuf,
+            remote: &'a Path,
+            writes: std::cell::Cell<usize>,
+        }
+
+        impl GithubWriter for TestApi<'_> {
+            fn create_commit(
+                &self,
+                parent: &str,
+                message: &str,
+                files: &[(&str, &str)],
+            ) -> Result<String> {
+                self.git
+                    .checked(&self.repo, &["checkout", "--detach", parent])?;
+                for (path, content) in files {
+                    let target = self.repo.join(path);
+                    fs::create_dir_all(target.parent().unwrap()).unwrap();
+                    fs::write(target, content).unwrap();
+                    self.git.checked(&self.repo, &["add", "--", path])?;
+                }
+                self.git.checked(&self.repo, &["commit", "-m", message])?;
+                Ok(self
+                    .git
+                    .checked(&self.repo, &["rev-parse", "HEAD"])?
+                    .text()
+                    .to_owned())
+            }
+
+            fn advance_branch(&self, branch: &str, commit: &str) -> Result<bool> {
+                let writes = self.writes.replace(self.writes.get() + 1);
+                let remote = self.remote.to_str().unwrap();
+                let branch = format!("refs/heads/{branch}");
+                if writes == 0 {
+                    self.git.checked(&self.repo, &["checkout", "main"])?;
+                    fs::write(self.repo.join("remote.txt"), "from another client").unwrap();
+                    self.git.checked(&self.repo, &["add", "--", "remote.txt"])?;
+                    self.git
+                        .checked(&self.repo, &["commit", "-m", "Remote update"])?;
+                    self.git.checked(&self.repo, &["push", remote, "main"])?;
+                    return Ok(false);
+                }
+                self.git
+                    .checked(&self.repo, &["push", remote, &format!("{commit}:{branch}")])?;
+                Err(StoreError::new(
+                    "GIT_PUSH_FAILED",
+                    "Simulated lost acknowledgement.",
+                    true,
+                ))
+            }
+        }
+
+        let mut fixture = Fixture::new();
+        fixture.attempt(10001, "ACCEPTED");
+        let root = fixture.root.path();
+        let api = TestApi {
+            git: &fixture.git,
+            repo: root.join("seed"),
+            remote: &fixture.remote,
+            writes: 0.into(),
+        };
+        let repo = read_repository(&fixture.db).unwrap().unwrap();
+        let job = next_job(&fixture.db, &repo).unwrap().unwrap();
+        let error =
+            sync_via_api(&mut fixture.db, root, &fixture.git, &repo, &job, &api).unwrap_err();
+        assert_eq!(error.code, "GIT_PUSH_FAILED");
+        let job = next_job(&fixture.db, &repo).unwrap().unwrap();
+        let published = job.commit.clone().unwrap();
+        sync_via_api(&mut fixture.db, root, &fixture.git, &repo, &job, &api).unwrap();
+        assert_eq!(api.writes.get(), 2);
+        assert_eq!(
+            fixture.staged(10001),
+            ("PUSHED".to_owned(), Some(published))
+        );
+        assert_eq!(fixture.count_commits(&fixture.remote), 3);
+        assert_eq!(
+            fs::read_to_string(fixture.repo.join("remote.txt")).unwrap(),
+            "from another client"
+        );
+        assert_eq!(
+            fs::read_to_string(fixture.repo.join("BOJ/1000/attempts/10001/main.rs")).unwrap(),
+            "fn main() {}"
+        );
+    }
+
+    #[test]
+    fn sync_merges_remote_commits_and_preserves_both_histories() {
+        let mut fixture = Fixture::new();
+        let seed = fixture.root.path().join("seed");
+        fs::write(seed.join("remote.txt"), "from another client").unwrap();
+        fixture
+            .git
+            .checked(&seed, &["add", "--", "remote.txt"])
+            .unwrap();
+        fixture
+            .git
+            .checked(&seed, &["commit", "-m", "Remote update"])
+            .unwrap();
+        let remote = fixture.git.checked(&seed, &["rev-parse", "HEAD"]).unwrap();
+        fixture
+            .git
+            .checked(&seed, &["push", fixture.remote.to_str().unwrap(), "main"])
+            .unwrap();
+        fixture.attempt(10001, "ACCEPTED");
+        fixture.sync();
+        assert_eq!(
+            fixture.staged(10001).0,
+            "PUSHED",
+            "{}",
+            status(&fixture.db).unwrap()
+        );
+        let merge = fixture
+            .git
+            .checked(&fixture.remote, &["rev-list", "--parents", "-1", "main"])
+            .unwrap();
+        let parents: Vec<_> = merge.text().split_whitespace().collect();
+        assert_eq!(parents.len(), 3);
+        assert_eq!(parents[2], remote.text());
+        assert_eq!(
+            fixture
+                .git
+                .checked(&fixture.remote, &["show", "main:remote.txt"])
+                .unwrap()
+                .text(),
+            "from another client"
+        );
+        assert_eq!(
+            fixture
+                .git
+                .checked(
+                    &fixture.remote,
+                    &["show", "main:BOJ/1000/attempts/10001/main.rs"]
+                )
+                .unwrap()
+                .text(),
+            "fn main() {}"
+        );
+        fixture.attempt(10002, "ACCEPTED");
+        fixture.sync();
+        assert_eq!(fixture.staged(10002).0, "PUSHED");
+        assert_eq!(fixture.count_commits(&fixture.remote), 5);
+    }
+
+    #[test]
+    fn conflicting_remote_submission_leaves_both_branches_intact() {
+        let mut fixture = Fixture::new();
+        let seed = fixture.root.path().join("seed");
+        let source = "BOJ/1000/attempts/10001/main.rs";
+        fs::create_dir_all(seed.join(source).parent().unwrap()).unwrap();
+        fs::write(seed.join(source), "different source").unwrap();
+        fixture.git.checked(&seed, &["add", "--", source]).unwrap();
+        fixture
+            .git
+            .checked(&seed, &["commit", "-m", "Conflicting source"])
+            .unwrap();
+        let remote = fixture.git.checked(&seed, &["rev-parse", "HEAD"]).unwrap();
+        fixture
+            .git
+            .checked(&seed, &["push", fixture.remote.to_str().unwrap(), "main"])
+            .unwrap();
+        fixture.attempt(10001, "ACCEPTED");
+        fixture.sync();
+        assert_eq!(fixture.staged(10001).0, "CONFLICT");
+        assert_eq!(
+            fixture
+                .git
+                .checked(&fixture.remote, &["rev-parse", "main"])
+                .unwrap()
+                .text(),
+            remote.text()
+        );
+        assert_eq!(
+            fs::read_to_string(fixture.repo.join(source)).unwrap(),
+            "fn main() {}"
+        );
+        assert!(fixture
+            .git
+            .checked(&fixture.repo, &["status", "--porcelain"])
+            .unwrap()
+            .text()
+            .is_empty());
+    }
+
+    #[test]
+    fn recorded_merge_resumes_before_or_after_advancing_the_managed_branch() {
+        for advance_before_restart in [false, true] {
+            let mut fixture = Fixture::new();
+            let offline = fixture.root.path().join("offline");
+            fs::rename(&fixture.remote, &offline).unwrap();
+            fixture.attempt(10001, "ACCEPTED");
+            fixture.sync();
+            fs::rename(offline, &fixture.remote).unwrap();
+            let repo = read_repository(&fixture.db).unwrap().unwrap();
+            let job = next_job(&fixture.db, &repo).unwrap().unwrap();
+            let seed = fixture.root.path().join("seed");
+            fixture
+                .git
+                .checked(&seed, &["commit", "--allow-empty", "-m", "Remote update"])
+                .unwrap();
+            fixture
+                .git
+                .checked(&seed, &["push", fixture.remote.to_str().unwrap(), "main"])
+                .unwrap();
+            fixture
+                .git
+                .checked(&repo.path, &["fetch", "origin", "main"])
+                .unwrap();
+            let remote = fixture
+                .git
+                .checked(&repo.path, &["rev-parse", "FETCH_HEAD"])
+                .unwrap();
+            let candidate =
+                merge_push_commit(&fixture.git, &repo, &job, &repo.head, remote.text()).unwrap();
+            fixture.db.execute(
+                "UPDATE sync_jobs SET commit_sha=?1, status='PUSHING', next_retry_at=0 WHERE id=?2",
+                params![candidate, job.id],
+            ).unwrap();
+            if advance_before_restart {
+                fixture
+                    .git
+                    .checked(&repo.path, &["merge", "--ff-only", &candidate])
+                    .unwrap();
+            }
+            fixture.sync();
+            assert_eq!(
+                fixture.staged(10001),
+                ("PUSHED".to_owned(), Some(candidate.clone()))
+            );
+            assert_eq!(
+                read_repository(&fixture.db).unwrap().unwrap().head,
+                candidate
+            );
+            assert_eq!(fixture.count_commits(&fixture.remote), 4);
+        }
     }
 
     #[test]

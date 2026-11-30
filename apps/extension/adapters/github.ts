@@ -2,12 +2,9 @@ import { z } from 'zod';
 import { githubOrigins } from './github-origins';
 
 declare const __SUPER_BOJ_GITHUB_CLIENT_ID__: string;
-declare const __SUPER_BOJ_GITHUB_APP_SLUG__: string;
 
 export const githubClientId = __SUPER_BOJ_GITHUB_CLIENT_ID__;
-export const githubAppUrl = /^[a-z0-9-]+$/.test(__SUPER_BOJ_GITHUB_APP_SLUG__)
-  ? `https://github.com/apps/${__SUPER_BOJ_GITHUB_APP_SLUG__}/installations/new`
-  : undefined;
+export const githubSessionKey = 'githubOAuthSession';
 const reloadExtension = 'chrome://extensions에서 SUPER_BOJ를 최신 빌드(apps/extension/.output/chrome-mv3)로 다시 로드한 뒤 사이드패널을 닫았다가 다시 여세요.';
 
 export async function requestGithubPermissions() {
@@ -38,7 +35,7 @@ const device = z.object({
   interval: z.number().int().min(1).max(60),
 });
 const tokenReply = z.union([
-  z.object({ access_token: githubSessionSchema.shape.token, expires_in: z.number().int().min(1).max(86_400).optional() }),
+  z.object({ access_token: githubSessionSchema.shape.token, scope: z.string(), expires_in: z.number().int().min(1).max(86_400).optional() }),
   z.object({ error: z.string() }),
 ]);
 const repos = z.array(z.object({
@@ -51,7 +48,7 @@ const repos = z.array(z.object({
 export type GithubRepository = z.infer<typeof repos>[number];
 
 export async function readGithubSession() {
-  const result = githubSessionSchema.safeParse((await chrome.storage.session.get('githubSession')).githubSession);
+  const result = githubSessionSchema.safeParse((await chrome.storage.session.get(githubSessionKey))[githubSessionKey]);
   return result.success && result.data.expiresAt > Math.floor(Date.now() / 1000) ? result.data : undefined;
 }
 
@@ -78,7 +75,7 @@ function wait(ms: number, signal: AbortSignal) {
 }
 
 export async function authorizeGithub(showCode: (code: string) => void, signal: AbortSignal) {
-  const reply = device.parse(await oauth('device/code', {}, signal));
+  const reply = device.parse(await oauth('device/code', { scope: 'repo' }, signal));
   showCode(reply.user_code);
   const expires = Date.now() + reply.expires_in * 1000;
   let interval = reply.interval;
@@ -89,6 +86,9 @@ export async function authorizeGithub(showCode: (code: string) => void, signal: 
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
     }, signal));
     if ('access_token' in result) {
+      if (!result.scope.split(/[\s,]+/).includes('repo')) {
+        throw new Error('GitHub 저장소 접근 권한을 승인한 뒤 다시 연결하세요.');
+      }
       return { token: result.access_token, expiresAt: Math.floor(Date.now() / 1000) + (result.expires_in ?? 8 * 3600) };
     }
     if (result.error === 'slow_down') interval += 5;
@@ -115,33 +115,6 @@ export async function listGithubRepositories(token: string, signal: AbortSignal)
   return result;
 }
 
-const installations = z.object({
-  installations: z.array(z.object({ app_slug: z.string().optional(), repository_selection: z.enum(['all', 'selected']).optional() })).max(100),
-});
-
-export type AppInstallation = { installed: boolean; selection: 'all' | 'selected' | null };
-
-/**
- * Decides from `GET /user/installations` whether the app is installed. The call only lists installations of the app the
- * token belongs to, so an entry with another slug still counts when no entry carries this app's slug.
- */
-export function appInstallation(rows: z.infer<typeof installations>['installations'], slug: string): AppInstallation {
-  const own = rows.filter((row) => row.app_slug === slug);
-  const found = own.length ? own : rows;
-  if (!found.length) return { installed: false, selection: null };
-  return { installed: true, selection: found.some((row) => row.repository_selection === 'all') ? 'all' : 'selected' };
-}
-
-export async function checkGithubInstallation(token: string, signal: AbortSignal): Promise<AppInstallation> {
-  const reply = await fetch('https://api.github.com/user/installations?per_page=100', {
-    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` },
-    credentials: 'omit', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
-  });
-  if (reply.status === 401) throw new Error('GitHub 로그인이 만료됐습니다. 다시 연결하세요.');
-  if (!reply.ok) throw new Error('GitHub App 설치 상태를 확인하지 못했습니다.');
-  return appInstallation(installations.parse(await reply.json()).installations, __SUPER_BOJ_GITHUB_APP_SLUG__);
-}
-
 const repositoryName = /^[A-Za-z0-9_.-]{1,100}$/;
 const created = z.object({
   full_name: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
@@ -160,7 +133,7 @@ export class GithubPermissionError extends Error {}
 export function permissionDeniedMessage(status: number, apiMessage: string | null, accepted: string | null) {
   const clean = (value: string | null) => value?.replace(/\s+/g, ' ').trim().slice(0, 200) ?? '';
   const details = [clean(apiMessage), clean(accepted) && `필요 권한: ${clean(accepted)}`].filter(Boolean).join(', ');
-  return `GitHub App에 저장소 생성 권한이 없습니다. (${status}${details ? `: ${details}` : ''})`;
+  return `GitHub 계정에 저장소 생성 권한이 없습니다. (${status}${details ? `: ${details}` : ''})`;
 }
 
 /** Creates a repository under the signed-in user's account with an initial commit so the default branch exists. */

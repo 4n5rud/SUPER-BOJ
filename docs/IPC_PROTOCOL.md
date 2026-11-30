@@ -31,12 +31,14 @@
 | `GET_PENDING_INTENTS` | `accountContext`, `problemId`, 선택적 `language` |
 | `GET_HISTORY` | `accountContext`, 선택적 `problemId`, `before`, `limit` |
 | `GET_ATTEMPT` | `accountContext`, `submissionId` |
-| `CONFIGURE_REPOSITORY` | `remoteUrl`, `branch`, `autoSync` |
+| `CONFIGURE_REPOSITORY` | `remoteUrl`, `branch`, `autoSync`, 선택적 `githubApi` |
 | `SET_GITHUB_AUTH` | `auth`: `null` 또는 `{remoteUrl, basic, expiresAt}` |
 | `GET_GIT_STATUS` | 빈 객체 |
 | `RETRY_SYNC` | 선택적 `allowPush` |
 | `GET_SETTINGS` | 빈 객체 |
 | `UPDATE_SETTINGS` | `verdictWaitSeconds` (0–86,400) |
+
+`CONFIGURE_REPOSITORY`의 `githubApi: true`는 동일한 HTTPS 원격에 대해 OAuth 인증이 설정된 경우에만 허용합니다. 필드를 생략하면 기존 연결의 방식을 유지하며, 새 연결에는 로컬 Git 인증을 사용합니다.
 
 요청 제한은 실행 전체에 적용됩니다. 소스 최대 256 KiB, stdin 최대 64 KiB, stdout과 stderr 각각 최대 64 KiB입니다. JSON 직렬화 결과가 프레임 한도를 넘으면 오류를 반환합니다. 컴파일은 최대 30초, 테스트 케이스별 실행은 최대 3초입니다. 여러 케이스를 요청하면 한 번 컴파일한 뒤 각 케이스를 실행하고 완료된 결과를 반환합니다.
 

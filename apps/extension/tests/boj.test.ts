@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { acceptedRows, account, autoSyncLanguage, parseProblem, parseStatus, problemTitle, submissionLanguage } from '../adapters/boj';
 
 test('reads the signed-in account from the BOJ header with a script-driven logout link', () => {
@@ -85,29 +85,40 @@ test('selects only the signed-in user\'s accepted rows in supported languages', 
 });
 
 test('accepts only GitHub repository names that can be created', async () => {
-  Object.assign(globalThis, { __SUPER_BOJ_GITHUB_CLIENT_ID__: 'test', __SUPER_BOJ_GITHUB_APP_SLUG__: 'test' });
+  Object.assign(globalThis, { __SUPER_BOJ_GITHUB_CLIENT_ID__: 'test' });
   const { validRepositoryName } = await import('../adapters/github');
   expect(['boj-solutions', 'BOJ_2026', 'a.b'].every(validRepositoryName)).toBe(true);
   expect(['', '.', '..', 'name.git', 'has space', 'ㄱ', 'x'.repeat(101)].some(validRepositoryName)).toBe(false);
 });
 
-test('builds a permission error the user can send as it is', async () => {
-  Object.assign(globalThis, { __SUPER_BOJ_GITHUB_CLIENT_ID__: 'test', __SUPER_BOJ_GITHUB_APP_SLUG__: 'test' });
-  const { permissionDeniedMessage } = await import('../adapters/github');
-  expect(permissionDeniedMessage(403, 'Resource not accessible by integration', 'administration=write'))
-    .toBe('GitHub App에 저장소 생성 권한이 없습니다. (403: Resource not accessible by integration, 필요 권한: administration=write)');
-  expect(permissionDeniedMessage(404, null, null)).toBe('GitHub App에 저장소 생성 권한이 없습니다. (404)');
-  expect(permissionDeniedMessage(403, 'a\n b', ' ')).toBe('GitHub App에 저장소 생성 권한이 없습니다. (403: a b)');
+test('OAuth device flow requests the repository scope without a client secret', async () => {
+  Object.assign(globalThis, { __SUPER_BOJ_GITHUB_CLIENT_ID__: 'test' });
+  const { authorizeGithub } = await import('../adapters/github');
+  const fetchMock = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ device_code: 'device-test', user_code: 'ABCD-EFGH', expires_in: 90, interval: 1 }))
+    .mockResolvedValueOnce(Response.json({ error: 'access_denied' }));
+  vi.useFakeTimers();
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    const code = vi.fn();
+    const login = authorizeGithub(code, new AbortController().signal);
+    const verified = expect(login).rejects.toThrow('GitHub 승인이 취소됐거나 시간이 만료됐습니다.');
+    await vi.advanceTimersByTimeAsync(1000);
+    await verified;
+    expect(code).toHaveBeenCalledWith('ABCD-EFGH');
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toBe('client_id=test&scope=repo');
+    expect(String(fetchMock.mock.calls[1][1]?.body)).toBe('client_id=test&device_code=device-test&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code');
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
 });
 
-test('decides from the installation list whether the app is installed', async () => {
-  Object.assign(globalThis, { __SUPER_BOJ_GITHUB_CLIENT_ID__: 'test', __SUPER_BOJ_GITHUB_APP_SLUG__: 'test' });
-  const { appInstallation } = await import('../adapters/github');
-  expect(appInstallation([], 'test')).toEqual({ installed: false, selection: null });
-  expect(appInstallation([{ app_slug: 'test', repository_selection: 'all' }], 'test')).toEqual({ installed: true, selection: 'all' });
-  expect(appInstallation([{ app_slug: 'test', repository_selection: 'selected' }], 'test')).toEqual({ installed: true, selection: 'selected' });
-  // Another slug is ignored while this app's own entry exists.
-  expect(appInstallation([{ app_slug: 'other', repository_selection: 'all' }, { app_slug: 'test', repository_selection: 'selected' }], 'test'))
-    .toEqual({ installed: true, selection: 'selected' });
-  expect(appInstallation([{ repository_selection: 'all' }], 'test')).toEqual({ installed: true, selection: 'all' });
+test('builds a permission error the user can send as it is', async () => {
+  Object.assign(globalThis, { __SUPER_BOJ_GITHUB_CLIENT_ID__: 'test' });
+  const { permissionDeniedMessage } = await import('../adapters/github');
+  expect(permissionDeniedMessage(403, 'Resource not accessible by integration', 'administration=write'))
+    .toBe('GitHub 계정에 저장소 생성 권한이 없습니다. (403: Resource not accessible by integration, 필요 권한: administration=write)');
+  expect(permissionDeniedMessage(404, null, null)).toBe('GitHub 계정에 저장소 생성 권한이 없습니다. (404)');
+  expect(permissionDeniedMessage(403, 'a\n b', ' ')).toBe('GitHub 계정에 저장소 생성 권한이 없습니다. (403: a b)');
 });

@@ -1,4 +1,5 @@
 mod git;
+mod github_api;
 mod ipc;
 mod runner;
 mod storage;

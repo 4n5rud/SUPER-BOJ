@@ -21,8 +21,7 @@ export default defineConfig({
     plugins: [tailwindcss()],
     define: {
       __SUPER_BOJ_STORE_EXTENSION_ID__: JSON.stringify(process.env.SUPER_BOJ_STORE_EXTENSION_ID ?? ''),
-      __SUPER_BOJ_GITHUB_CLIENT_ID__: JSON.stringify(process.env.SUPER_BOJ_GITHUB_CLIENT_ID || 'Iv23liiSrTUhl8Es9Jzd'),
-      __SUPER_BOJ_GITHUB_APP_SLUG__: JSON.stringify(process.env.SUPER_BOJ_GITHUB_APP_SLUG || 'super-boj'),
+      __SUPER_BOJ_GITHUB_CLIENT_ID__: JSON.stringify(process.env.SUPER_BOJ_GITHUB_OAUTH_CLIENT_ID || 'Ov23lilpwlEfyKWcBSaT'),
     },
   }),
 });

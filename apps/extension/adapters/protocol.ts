@@ -77,7 +77,7 @@ const payloads = {
     limit: z.number().int().min(1).max(100).nullish(),
   }),
   GET_ATTEMPT: z.strictObject(attempt),
-  CONFIGURE_REPOSITORY: z.strictObject({ remoteUrl: z.string(), branch: z.string(), autoSync: z.boolean() }),
+  CONFIGURE_REPOSITORY: z.strictObject({ remoteUrl: z.string(), branch: z.string(), autoSync: z.boolean(), githubApi: z.boolean().optional() }),
   SET_GITHUB_AUTH: z.strictObject({ auth: z.strictObject({
     remoteUrl: z.string(),
     basic: z.string().min(20).max(512).regex(/^[A-Za-z0-9+/=]+$/),

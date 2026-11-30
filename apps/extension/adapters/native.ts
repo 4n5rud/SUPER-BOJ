@@ -17,7 +17,8 @@ export class NativeClient {
   async request(type: string, payload: unknown): Promise<unknown> {
     const port = await this.connect();
     if (this.port !== port) throw new Error('NATIVE_HOST_DISCONNECTED');
-    return this.send(port, type, payload, ['RUN', 'RUN_TESTS'].includes(type) ? 100_000 : 35_000);
+    const timeout = type === 'RETRY_SYNC' ? 180_000 : ['RUN', 'RUN_TESTS'].includes(type) ? 100_000 : 35_000;
+    return this.send(port, type, payload, timeout);
   }
 
   private connect(): Promise<chrome.runtime.Port> {

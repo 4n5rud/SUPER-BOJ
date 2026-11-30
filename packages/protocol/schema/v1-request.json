@@ -910,6 +910,9 @@
             },
             "autoSync": {
               "type": "boolean"
+            },
+            "githubApi": {
+              "type": "boolean"
             }
           },
           "required": [

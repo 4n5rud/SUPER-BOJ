@@ -33,14 +33,11 @@ pnpm build
 
 ## GitHub 로그인 빌드 설정
 
-확장을 빌드할 때 아래 환경 변수를 주면 GitHub 로그인이 켜집니다. 값이 없으면 로그인 화면을 숨깁니다. 두 값 모두 공개해도 되는 식별자이며, 클라이언트 비밀값은 사용하지 않습니다.
+기본 빌드는 공식 SUPER_BOJ OAuth App의 공개 Client ID를 사용합니다. 테스트용 OAuth App을 등록할 때 Device Flow를 활성화하세요.
 
-기본 빌드는 공식 [SUPER-BOJ GitHub App](https://github.com/apps/super-boj)의 공개 Client ID와 앱 이름을 사용합니다. 별도 GitHub App으로 테스트할 때는 아래 두 값을 함께 지정합니다.
+- `SUPER_BOJ_GITHUB_OAUTH_CLIENT_ID`: Device Flow가 활성화된 테스트용 GitHub OAuth App의 공개 Client ID. 지정하지 않으면 SUPER_BOJ의 공식 Client ID를 사용합니다.
 
-- `SUPER_BOJ_GITHUB_CLIENT_ID`: GitHub App의 Client ID
-- `SUPER_BOJ_GITHUB_APP_SLUG`: GitHub App의 URL 이름(저장소 추가 링크에 사용)
-
-GitHub App에는 Device Flow를 켜고 저장소 내용의 쓰기 권한을 줍니다. 릴리스 워크플로는 같은 이름의 저장소 변수를 읽습니다. 실제 App으로는 아직 확인하지 않았습니다.
+릴리스 워크플로는 같은 이름의 저장소 변수를 읽습니다.
 
 
 ## 웹 스토어용 Core 배포
