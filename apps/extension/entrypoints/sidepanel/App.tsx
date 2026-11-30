@@ -50,6 +50,7 @@ export default function App() {
   const [testView, setTestView] = useState<'results' | 'cases'>('cases');
   const dockHeading = useRef<HTMLHeadingElement>(null);
   const dockOpener = useRef<HTMLButtonElement | null>(null);
+  const testsButton = useRef<HTMLButtonElement>(null);
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [language, setLanguage] = useState<Language>('rust');
   const profile = profiles[language];
@@ -185,7 +186,9 @@ export default function App() {
 
   function closeDock() {
     setDock(null);
-    dockOpener.current?.focus();
+    const opener = dockOpener.current;
+    const target = opener?.isConnected && !opener.disabled ? opener : testsButton.current;
+    target?.focus();
   }
 
   function toggleDock(panel: Dock, trigger: HTMLButtonElement) {
@@ -325,7 +328,7 @@ export default function App() {
                   .then(() => setMessage('코드를 복사했습니다.')).catch((error: unknown) => setMessage(String(error)))}>
                 <Icon name="copy" />
               </button>
-              <button className="icon-button" type="button" title="테스트 패널" aria-label="테스트 패널"
+              <button ref={testsButton} className="icon-button" type="button" title="테스트 패널" aria-label="테스트 패널"
                 aria-expanded={dock === 'tests'} aria-controls="local-tests"
                 onClick={(event) => toggleDock('tests', event.currentTarget)}>
                 <Icon name="tests" />

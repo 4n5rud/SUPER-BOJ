@@ -26,7 +26,10 @@ export function GithubConnect({ online, onConnected, report }: Props) {
       const installed = await checkGithubInstallation(session.token, controller.signal).catch(() => undefined);
       if (!controller.signal.aborted) setInstallation(installed);
       const rows = await listGithubRepositories(session.token, controller.signal);
-      if (!controller.signal.aborted) setRepositories(rows);
+      if (!controller.signal.aborted) {
+        setRepositories(rows);
+        if (!rows.length) setMode('new');
+      }
     }).catch(() => undefined);
     return () => {
       controller.abort();
@@ -133,7 +136,9 @@ export function GithubConnect({ online, onConnected, report }: Props) {
       if (!installed.installed) {
         report('아직 설치가 확인되지 않습니다. GitHub에서 설치를 마친 뒤 다시 확인하세요.');
       } else {
-        setRepositories(await listGithubRepositories(session.token, signal));
+        const rows = await listGithubRepositories(session.token, signal);
+        setRepositories(rows);
+        if (!rows.length) setMode('new');
         report('SUPER-BOJ 앱 설치를 확인했습니다.');
       }
     } catch (error) {
@@ -198,10 +203,13 @@ export function GithubConnect({ online, onConnected, report }: Props) {
       {githubAppUrl && <p><a href={githubAppUrl} target="_blank" rel="noreferrer">GitHub에서 앱 설치</a> (설치할 때 All repositories 선택을 권장합니다)</p>}
       <button type="button" disabled={busy || !online} onClick={() => void recheckInstallation()}>설치했어요, 다시 확인</button>
     </div>}
-    {repositories && installation?.installed !== false && <div className="segmented" role="radiogroup" aria-label="저장소 고르는 방법">
-      <button type="button" role="radio" aria-checked={mode === 'existing'} onClick={() => setMode('existing')}>기존 저장소</button>
-      <button type="button" role="radio" aria-checked={mode === 'new'} onClick={() => setMode('new')}>새 저장소 만들기</button>
-    </div>}
+    {repositories && installation?.installed !== false && <fieldset className="segmented">
+      <legend className="sr-only">저장소 고르는 방법</legend>
+      <label><input className="sr-only" type="radio" name="github-repository-mode" checked={mode === 'existing'}
+        onChange={() => setMode('existing')} />기존 저장소</label>
+      <label><input className="sr-only" type="radio" name="github-repository-mode" checked={mode === 'new'}
+        onChange={() => setMode('new')} />새 저장소 만들기</label>
+    </fieldset>}
     {mode === 'new' && installation?.selection === 'selected' && <p className="muted">앱이 선택한 저장소에만 설치돼 있어, 새로 만든 저장소는 앱 접근에 추가해야 할 수 있습니다.{githubAppUrl && <> <a href={githubAppUrl} target="_blank" rel="noreferrer">앱 접근 설정 열기</a></>}</p>}
     {accessHint && <p role="alert">GitHub App 설치 설정에서 새 저장소 접근을 허용한 뒤 저장소 연결을 누르세요.{githubAppUrl && <> <a href={githubAppUrl} target="_blank" rel="noreferrer">GitHub App 설치 설정 열기</a></>}</p>}
     {repositories && installation?.installed !== false && mode === 'existing' && (repositories.length === 0

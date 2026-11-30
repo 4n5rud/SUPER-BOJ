@@ -57,6 +57,7 @@ export function Submissions({ rows, online, openSetup, refresh, report }: {
       const result = await callNative('GET_PENDING_INTENTS', { accountContext: row.accountContext, problemId: row.problemId, ...(selectedLanguage === 'rust' ? {} : { language: selectedLanguage }) },
         z.object({ intents: z.array(intentSchema) }));
       setIntents(result.intents);
+      if (result.intents.length === 1) setIntent(result.intents[0].intentId);
       if (!result.intents.length) report('이 문제에 연결할 제출 준비 기록이 없습니다.');
     } catch (error) { report(String(error)); }
     finally { setBusy(false); }
@@ -108,7 +109,7 @@ export function Submissions({ rows, online, openSetup, refresh, report }: {
       <div className="toolbar"><button disabled={busy} onClick={() => void choose(row)}>내 제출 연결</button>
         <button disabled={busy} onClick={() => void update(row)}>저장된 채점 결과 갱신</button></div>
     </div>)}
-    {online && fresh && <form onSubmit={(event) => { event.preventDefault(); void confirm(); }}>
+    {online && fresh && intents.length > 0 && <form onSubmit={(event) => { event.preventDefault(); void confirm(); }}>
       <h3>#{fresh.submissionId} · {fresh.language} 확인</h3>
       <label>제출 준비 기록<select value={intent} onChange={(event) => { setIntent(event.target.value); setMismatch(false); }}>
         <option value="">선택하세요</option>
