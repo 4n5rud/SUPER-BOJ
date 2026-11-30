@@ -24,13 +24,16 @@ test('reads reordered status columns and a language with a source action label',
     <thead><tr><th>Submission #</th><th>Problem</th><th>Level</th><th>User</th><th>Language</th>
       <th>Result</th><th>Memory (KB)</th><th>Time (ms)</th><th>Submitted</th></tr></thead>
     <tbody><tr><td>123</td><td><a href="/problem/1330">1330</a></td><td>Bronze</td>
-      <td><a href="/user/Alice">Alice</a></td><td><a href="/source/123">Rust 2021</a> / Edit</td>
+      <td><a href="/user/Alice">Alice</a></td><td><a href="/source/123">Rust 2018</a> / 수정</td>
       <td><span>맞았습니다!!</span></td><td>1024</td><td>12</td><td><a data-timestamp="1700000000">just now</a></td>
     </tr></tbody></table>`;
-  expect(parseStatus(document, 'https://www.acmicpc.net/status?user_id=alice')).toEqual([{
+  const rows = parseStatus(document, 'https://www.acmicpc.net/status?user_id=alice');
+  expect(rows).toEqual([{
     submissionId: '123', accountContext: 'alice', problemId: 1330, rawVerdict: '맞았습니다!!',
-    memoryKb: 1024, executionTimeMs: 12, language: 'Rust 2021', submittedAt: '2023-11-14T22:13:20.000Z',
+    memoryKb: 1024, executionTimeMs: 12, language: 'Rust 2018', submittedAt: '2023-11-14T22:13:20.000Z',
   }]);
+  expect(acceptedRows(rows ?? [], 'alice', 1699999999000).map((row) => row.submissionId)).toEqual(['123']);
+  expect(submissionLanguage('Rust 2018')).toBe('rust');
   expect(parseStatus(document, 'https://www.acmicpc.net/status?contest_id=1')).toBeNull();
 });
 

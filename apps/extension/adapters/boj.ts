@@ -119,6 +119,7 @@ export function parseStatus(document: Document, location: string): Status[] | nu
 export function submissionLanguage(label: string): Language | undefined {
   switch (label.trim().toLowerCase()) {
     case 'rust':
+    case 'rust 2018':
     case 'rust 2021': return 'rust';
     case 'c11': return 'c';
     case 'c++17': return 'cpp';
