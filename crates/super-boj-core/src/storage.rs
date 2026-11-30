@@ -445,7 +445,9 @@ fn import(conn: &mut Connection, request: Import) -> Result<Value, StoreError> {
             crate::git::enqueue(&tx, existing_id)?;
         }
         tx.commit()?;
-        return Ok(json!({"submissionId":request.submission_id,"duplicate":true,"updated":updated != 0}));
+        return Ok(
+            json!({"submissionId":request.submission_id,"duplicate":true,"updated":updated != 0}),
+        );
     }
     tx.execute(
         "INSERT INTO problems(id, title, url) VALUES (?1, ?2, ?3)
