@@ -6,6 +6,10 @@ import 'monaco-editor/esm/vs/basic-languages/python/python.contribution.js';
 import 'monaco-editor/esm/vs/basic-languages/java/java.contribution.js';
 import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution.js';
 import 'monaco-editor/esm/vs/basic-languages/ruby/ruby.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/go/go.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/swift/swift.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/perl/perl.contribution.js';
+import 'monaco-editor/esm/vs/basic-languages/shell/shell.contribution.js';
 import type { Language } from '../../adapters/protocol';
 import Worker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 
@@ -45,7 +49,7 @@ export function Editor({ language, initial, onChange, theme, fontSize }: Props) 
 
   useEffect(() => {
     const instance = monaco.editor.create(target.current!, {
-      value: initialValue.current, language, automaticLayout: true,
+      value: initialValue.current, language: language === 'bash' ? 'shell' : language, automaticLayout: true,
       minimap: { enabled: false }, tabSize: 4, scrollBeyondLastLine: false,
       ariaLabel: '소스 코드',
       fontFamily: "'JetBrains Mono', ui-monospace, monospace",

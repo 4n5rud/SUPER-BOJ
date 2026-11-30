@@ -26,7 +26,7 @@ BOJ/1000/attempts/123456789/
 └── metadata.json
 ```
 
-소스 파일명은 언어별로 `main.rs`, `Main.c`, `Main.cc`, `Main.py`, `Main.java`, `Main.js`, `Main.rb`를 사용합니다.
+소스 파일명은 [실행 프로필](decisions/0007-language-profiles.md) 또는 [백준 소스 언어 카탈로그](../packages/protocol/boj-source-languages.json)에 정의된 값을 사용합니다.
 
 동일 문제에서 코드가 같은 여러 제출도 각각의 제출 ID로 보존합니다. 메타데이터에는 백준 문제 링크, 판정과 확인한 수치, 원본 소스의 SHA-256 해시가 저장됩니다. 계정 이름은 원격 메타데이터에 포함하지 않습니다. BOJ의 제출 ID가 동일한 경로에서 서로 다른 내용을 발견하면 충돌을 표시합니다.
 

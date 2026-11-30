@@ -1,5 +1,6 @@
 import type { Language } from './protocol';
 import { z } from 'zod';
+import bojSourceLanguages from '../../../packages/protocol/boj-source-languages.json' with { type: 'json' };
 
 export const matches = ['https://www.acmicpc.net/*', 'https://acmicpc.net/*'] as const;
 
@@ -137,6 +138,10 @@ export function submissionLanguage(label: string): Language | undefined {
     case 'java 11': return 'java';
     case 'node.js': return 'javascript';
     case 'ruby': return 'ruby';
+    case 'go': return 'go';
+    case 'swift': return 'swift';
+    case 'perl': return 'perl';
+    case 'bash': return 'bash';
     default: return undefined;
   }
 }
@@ -144,7 +149,9 @@ export function submissionLanguage(label: string): Language | undefined {
 export const acceptedVerdict = '맞았습니다!!';
 
 // Source sync only needs the language family to store the original file.
-export function autoSyncLanguage(label: string): Language | undefined {
+const sourceLabels = new Map(Object.keys(bojSourceLanguages).map((label) => [label.toLowerCase(), label]));
+
+export function autoSyncLanguage(label: string): string | undefined {
   switch (label.trim().toLowerCase()) {
     case 'rust 2015':
     case 'rust 2024': return 'rust';
@@ -172,7 +179,7 @@ export function autoSyncLanguage(label: string): Language | undefined {
     case 'java 8':
     case 'java 8 (openjdk)':
     case 'java 15': return 'java';
-    default: return submissionLanguage(label);
+    default: return submissionLanguage(label) ?? sourceLabels.get(label.trim().toLowerCase());
   }
 }
 

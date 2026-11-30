@@ -154,8 +154,8 @@ struct Confirm {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Import {
-    #[serde(default)]
-    language: Language,
+    #[serde(default = "default_import_language")]
+    language: String,
     account_context: String,
     problem_id: u32,
     problem_title: String,
@@ -383,10 +383,15 @@ fn confirm(conn: &mut Connection, request: Confirm) -> Result<Value, StoreError>
     Ok(json!({"submissionId":request.submission_id,"duplicate":false}))
 }
 
+fn default_import_language() -> String {
+    "rust".into()
+}
+
 /// Records an accepted submission whose source was read from the user's own BOJ session.
 /// The preparation snapshot is created alongside it so the existing schema stays intact.
 fn import(conn: &mut Connection, request: Import) -> Result<Value, StoreError> {
-    if !valid_account(&request.account_context)
+    if !crate::source_languages::filenames().contains_key(&request.language)
+        || !valid_account(&request.account_context)
         || !valid_id(&request.submission_id)
         || request.problem_id == 0
         || request.problem_title.trim().is_empty()

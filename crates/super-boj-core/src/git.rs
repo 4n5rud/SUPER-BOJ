@@ -629,10 +629,9 @@ struct Job {
 }
 
 fn next_job(db: &Connection, repo: &Repository) -> Result<Option<Job>> {
-    use crate::runner::Language;
     Ok(db.query_row(
         "WITH filenames(language, filename) AS (
-            VALUES ('rust',?2), ('c',?3), ('cpp',?4), ('python',?5), ('java',?6), ('javascript',?7), ('ruby',?8)
+            SELECT key, value FROM json_each(?2)
          )
          SELECT j.id, s.problem_id, s.boj_submission_id, s.source_code, s.revision,
                 json_object('schemaVersion',1,'problemId',s.problem_id,'problemTitle',p.title,
@@ -653,8 +652,7 @@ fn next_job(db: &Connection, repo: &Repository) -> Result<Option<Job>> {
                  ) <= unixepoch())
              ))
          ORDER BY j.working_revision IS NULL, j.id LIMIT 1",
-        params![repo.id, Language::Rust.filename(), Language::C.filename(), Language::Cpp.filename(),
-            Language::Python.filename(), Language::Java.filename(), Language::Javascript.filename(), Language::Ruby.filename()],
+        params![repo.id, crate::source_languages::filenames_json()],
         |row| Ok(Job {
             id:row.get(0)?,problem_id:row.get(1)?,submission:row.get(2)?,source:row.get(3)?,
             revision:row.get(4)?,metadata:row.get(5)?,synced_revision:row.get(6)?,
@@ -1659,14 +1657,24 @@ mod tests {
             language: crate::runner::Language,
             source: &str,
         ) {
+            self.attempt_with_source_language(id, verdict, language.as_str(), source);
+        }
+
+        fn attempt_with_source_language(
+            &mut self,
+            id: i64,
+            verdict: &str,
+            language: &str,
+            source: &str,
+        ) {
             let tx = self.db.transaction().unwrap();
             let intent = format!("intent-{id}");
             let hash = crate::storage::hash(source);
             tx.execute("INSERT INTO submission_intents(id,account_context,problem_id,language,source_code,source_hash,status)
-                        VALUES (?1,'user',1000,?2,?3,?4,'CONFIRMED')", params![intent,language.as_str(),source,hash]).unwrap();
+                        VALUES (?1,'user',1000,?2,?3,?4,'CONFIRMED')", params![intent,language,source,hash]).unwrap();
             tx.execute("INSERT INTO submissions(id,intent_id,account_context,problem_id,boj_submission_id,language,source_code,
                         source_hash,verdict,state) VALUES (?1,?2,'user',1000,?3,?4,?5,?6,?7,'JUDGED')",
-                params![id,intent,id.to_string(),language.as_str(),source,hash,verdict]).unwrap();
+                params![id,intent,id.to_string(),language,source,hash,verdict]).unwrap();
             enqueue(&tx, id).unwrap();
             tx.commit().unwrap();
         }
@@ -1696,6 +1704,23 @@ mod tests {
     }
 
     #[test]
+    fn sync_preserves_the_source_and_label_for_a_language_without_a_runner() {
+        let mut fixture = Fixture::new();
+        let source = "fun main() = println(3)";
+        fixture.attempt_with_source_language(10001, "ACCEPTED", "Kotlin (JVM)", source);
+        fixture.sync();
+        assert_eq!(fixture.staged(10001).0, "PUSHED");
+        let directory = fixture.repo.join("BOJ/1000/attempts/10001");
+        assert_eq!(
+            fs::read_to_string(directory.join("Main.kt")).unwrap(),
+            source
+        );
+        let metadata: Value =
+            serde_json::from_slice(&fs::read(directory.join("metadata.json")).unwrap()).unwrap();
+        assert_eq!(metadata["language"], "Kotlin (JVM)");
+    }
+
+    #[test]
     fn sync_uses_the_source_filename_for_each_language() {
         let mut fixture = Fixture::new();
         for (index, (language, filename)) in crate::runner::LANGUAGES
@@ -1708,6 +1733,10 @@ mod tests {
                 "Main.java",
                 "Main.js",
                 "Main.rb",
+                "Main.go",
+                "Main.swift",
+                "Main.pl",
+                "Main.sh",
             ])
             .enumerate()
         {

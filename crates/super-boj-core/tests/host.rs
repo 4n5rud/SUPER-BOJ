@@ -111,6 +111,10 @@ fn core_language_profiles_execute_when_their_tools_are_installed() {
         ("java", "import java.util.Scanner; public class Main { public static void main(String[] args) { Scanner s=new Scanner(System.in); System.out.println(s.nextInt()+s.nextInt()); } }"),
         ("javascript", "const fs = require('node:fs'); const [a, b] = fs.readFileSync(0, 'utf8').trim().split(/\\s+/).map(Number); console.log(a + b);"),
         ("ruby", "a, b = STDIN.read.split.map(&:to_i); puts a + b"),
+        ("go", "package main\nimport \"fmt\"\nfunc main() { var a,b int; fmt.Scan(&a,&b); fmt.Println(a+b) }"),
+        ("swift", "let nums = readLine()!.split(separator: \" \").compactMap { Int($0) }; print(nums[0] + nums[1])"),
+        ("perl", "my ($a, $b) = split ' ', <STDIN>; print $a + $b, \"\\n\";"),
+        ("bash", "read -r a b\nprintf '%s\\n' \"$((a + b))\""),
     ] {
         let profile = tools["toolchains"].as_array().unwrap().iter()
             .find(|item| item["language"] == language).expect(language);
@@ -316,7 +320,7 @@ fn shared_request_fixtures_match_native_host() {
             )
             .unwrap();
             db.execute(
-                "INSERT INTO repositories(id, remote_url, branch, local_path, auto_sync)
+                "INSERT OR IGNORE INTO repositories(id, remote_url, branch, local_path, auto_sync)
                  VALUES ('fixture', 'https://github.com/fixture/solutions', 'main', 'unused', 1)",
                 [],
             )

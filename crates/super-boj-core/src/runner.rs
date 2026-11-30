@@ -36,9 +36,13 @@ pub enum Language {
     Java,
     Javascript,
     Ruby,
+    Go,
+    Swift,
+    Perl,
+    Bash,
 }
 
-pub const LANGUAGES: [Language; 7] = [
+pub const LANGUAGES: [Language; 11] = [
     Language::Rust,
     Language::C,
     Language::Cpp,
@@ -46,6 +50,10 @@ pub const LANGUAGES: [Language; 7] = [
     Language::Java,
     Language::Javascript,
     Language::Ruby,
+    Language::Go,
+    Language::Swift,
+    Language::Perl,
+    Language::Bash,
 ];
 
 impl Language {
@@ -58,6 +66,10 @@ impl Language {
             Self::Java => "java",
             Self::Javascript => "javascript",
             Self::Ruby => "ruby",
+            Self::Go => "go",
+            Self::Swift => "swift",
+            Self::Perl => "perl",
+            Self::Bash => "bash",
         }
     }
 
@@ -69,6 +81,10 @@ impl Language {
             Self::Python => (&["python3.13", "python3"], None),
             Self::Javascript => (&["node"], None),
             Self::Ruby => (&["ruby"], None),
+            Self::Go => (&["go"], None),
+            Self::Swift => (&["swiftc"], None),
+            Self::Perl => (&["perl"], None),
+            Self::Bash => (&["bash"], None),
             Self::Java => {
                 let compiler = executable("javac")?;
                 let runtime =
@@ -88,6 +104,10 @@ impl Language {
             Self::Java => "Main.java",
             Self::Javascript => "Main.js",
             Self::Ruby => "Main.rb",
+            Self::Go => "Main.go",
+            Self::Swift => "Main.swift",
+            Self::Perl => "Main.pl",
+            Self::Bash => "Main.sh",
         }
     }
 
@@ -112,6 +132,16 @@ impl Language {
             Self::Java => vec!["--release", "11", "-encoding", "UTF-8", self.filename()],
             Self::Javascript => vec!["--check", self.filename()],
             Self::Ruby => vec!["-c", self.filename()],
+            Self::Perl => vec!["-c", self.filename()],
+            Self::Bash => vec!["-n", self.filename()],
+            Self::Go => vec!["build", "-o"],
+            Self::Swift => vec![
+                "-O",
+                "-module-cache-path",
+                ".module-cache",
+                self.filename(),
+                "-o",
+            ],
         }
         .into_iter()
         .map(std::ffi::OsString::from)
@@ -119,11 +149,17 @@ impl Language {
         if self.native_binary() {
             arguments.push(binary.into());
         }
+        if matches!(self, Self::Go) {
+            arguments.push(self.filename().into());
+        }
         arguments
     }
 
     fn native_binary(self) -> bool {
-        matches!(self, Self::Rust | Self::C | Self::Cpp)
+        matches!(
+            self,
+            Self::Rust | Self::C | Self::Cpp | Self::Go | Self::Swift
+        )
     }
 }
 
@@ -182,6 +218,7 @@ fn executable(program: &str) -> Option<PathBuf> {
                 "/opt/homebrew/bin",
                 "/usr/local/bin",
                 "/usr/bin",
+                "/bin",
             ]
             .map(PathBuf::from),
         )
@@ -239,10 +276,10 @@ async fn probe(language: Language) -> Value {
         return json!({"language":language,"available":false,"path":path});
     };
     let mut cmd = command(path.clone(), cwd.path());
-    cmd.arg(if matches!(language, Language::Java) {
-        "-version"
-    } else {
-        "--version"
+    cmd.arg(match language {
+        Language::Java => "-version",
+        Language::Go => "version",
+        _ => "--version",
     });
     let (_cancel, receiver) = watch::channel(false);
     match execute(cmd, String::new(), 3000, receiver).await {
@@ -252,7 +289,7 @@ async fn probe(language: Language) -> Value {
             } else {
                 &result.stdout
             };
-            json!({"language":language,"available":true,"path":path,"version":version.lines().next()})
+            json!({"language":language,"available":true,"path":path,"version":version.lines().find(|line| !line.trim().is_empty())})
         }
         _ => json!({"language":language,"available":false,"path":path}),
     }
@@ -504,6 +541,16 @@ pub async fn run(request: Run, cancel: watch::Receiver<bool>) -> Result<Value> {
     });
     let mut compile = command(compiler.clone(), directory.path());
     compile.args(request.language.compiler_arguments(&binary));
+    if matches!(request.language, Language::Go) {
+        compile.envs([
+            ("GOENV", "off"),
+            ("GO111MODULE", "off"),
+            ("GOTOOLCHAIN", "local"),
+            ("GOPROXY", "off"),
+            ("GOSUMDB", "off"),
+            ("CGO_ENABLED", "0"),
+        ]);
+    }
     let compiled = execute(
         compile,
         String::new(),
@@ -542,7 +589,7 @@ pub async fn run(request: Run, cancel: watch::Receiver<bool>) -> Result<Value> {
                 cmd.args(["-W", "ignore", filename]);
                 cmd
             }
-            Language::Javascript | Language::Ruby => {
+            Language::Javascript | Language::Ruby | Language::Perl | Language::Bash => {
                 let mut cmd = command(compiler.clone(), directory.path());
                 cmd.arg(filename);
                 cmd

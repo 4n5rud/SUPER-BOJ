@@ -20,6 +20,6 @@ ADR 0002의 수동 연결(제출 준비, 내 제출 연결, 공식 코드 붙여
 - 정답 제출이 사용자 조작 없이 GitHub에 올라갑니다.
 - 열린 페이지 외의 백준 페이지를 읽게 됩니다. 백준 이용 규칙은 웹 스크래핑을 금지하므로, 요청 수를 본인 정답 제출당 2회로 줄이고 자동 동기화를 켠 사용자에게만 동작하게 했습니다. Chrome 웹 스토어 설명과 개인정보 안내에 이 동작을 밝혀야 합니다.
 - 오답과 지원하지 않는 언어는 자동으로 올리지 않습니다.
-- 소스 자동 동기화는 Rust 2015·2018·2021·2024, C90·C99·C11·C2x, C++98·11·14·17·20·23·26, Python 2·3 및 PyPy2·3, Java 8·11·15, node.js, Ruby의 원본 코드를 언어 계열에 맞는 확장자로 저장합니다. C의 Clang 버전, C++98·11·14·17·20의 Clang 버전, Java 8 (OpenJDK)도 포함합니다. 로컬 실행과 수동 제출 연결에는 기존 언어 프로필을 사용합니다.
+- 자동 동기화는 [백준 공식 언어표](https://help.acmicpc.net/language/info)의 95개 항목을 [공용 카탈로그](../../packages/protocol/boj-source-languages.json)로 관리합니다. 기존 프로필로 저장해 온 언어의 식별자와 파일명을 유지하고, 그 밖의 항목은 백준 언어 표기와 카탈로그에 지정된 파일명을 사용합니다. 로컬 실행과 수동 제출 연결은 [실행 프로필](0007-language-profiles.md)에 정의된 언어를 지원합니다.
 
 [백준 이용 규칙](https://help.acmicpc.net/rule) · [백준허브 동작 코드](https://github.com/BaekjoonHub/BaekjoonHub/blob/master/scripts/baekjoon/baekjoon.js)

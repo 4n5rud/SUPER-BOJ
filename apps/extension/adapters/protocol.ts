@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import bojSourceLanguages from '../../../packages/protocol/boj-source-languages.json' with { type: 'json' };
 
 export const maxFrameBytes = 512 * 1024;
 
@@ -14,8 +15,9 @@ const unknownVerdict = boundedString(256);
 const executionTimeMs = u32.nullish();
 const memoryKb = u32.nullish();
 const empty = z.strictObject({});
-export const languageSchema = z.enum(['rust', 'c', 'cpp', 'python', 'java', 'javascript', 'ruby']);
+export const languageSchema = z.enum(['rust', 'c', 'cpp', 'python', 'java', 'javascript', 'ruby', 'go', 'swift', 'perl', 'bash']);
 export type Language = z.infer<typeof languageSchema>;
+const sourceLanguageSchema = z.enum([...new Set([...languageSchema.options, ...Object.keys(bojSourceLanguages)])]);
 const run = {
   jobId: id,
   language: languageSchema,
@@ -59,7 +61,7 @@ const payloads = {
     ...attempt,
     problemId,
     problemTitle: boundedString(512).refine((title) => title.trim().length > 0),
-    language: languageSchema.optional(),
+    language: sourceLanguageSchema.optional(),
     source: source.refine((value) => value.length > 0),
     rawVerdict: unknownVerdict,
     executionTimeMs,

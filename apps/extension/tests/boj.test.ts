@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest';
+import bojSourceLanguages from '../../../packages/protocol/boj-source-languages.json';
+import { payloadSchemas } from '../adapters/protocol';
 import { acceptedRows, account, autoSyncLanguage, parseProblem, parseStatus, problemTitle, submissionLanguage } from '../adapters/boj';
 
 test('reads the signed-in account from the BOJ header with a script-driven logout link', () => {
@@ -27,6 +29,23 @@ test('matches supported BOJ language labels to the corresponding profiles', () =
     .toEqual(['rust', 'rust', 'c', 'cpp', 'python', 'java', 'javascript', 'ruby']);
   expect(['PyPy3', 'C++20', 'Java 8', 'Kotlin'].map(submissionLanguage))
     .toEqual([undefined, undefined, undefined, undefined]);
+  expect(['Go', 'Swift', 'Perl', 'Bash'].map(submissionLanguage)).toEqual(['go', 'swift', 'perl', 'bash']);
+});
+
+test('selects accepted submissions for languages without a local runtime profile', () => {
+  const row = { submissionId: '1', accountContext: 'alice', problemId: 1330, rawVerdict: 'Accepted',
+    language: 'Kotlin (JVM)', submittedAt: null, memoryKb: null, executionTimeMs: null };
+  expect(acceptedRows([row], 'alice')).toEqual([row]);
+  expect(submissionLanguage(row.language)).toBeUndefined();
+});
+
+test('every catalogued BOJ language has an accepted-submission IPC mapping', () => {
+  const importSchema = payloadSchemas.IMPORT_ACCEPTED_SUBMISSION;
+  for (const name of Object.keys(bojSourceLanguages)) {
+    const language = autoSyncLanguage(name);
+    expect(language, name).toBeDefined();
+    expect(importSchema.shape.language.safeParse(language).success, name).toBe(true);
+  }
 });
 
 test('selects accepted BOJ variants for source sync with the correct language family', () => {
@@ -41,7 +60,7 @@ test('selects accepted BOJ variants for source sync with the correct language fa
     ['Python 2', 'python'], ['PyPy2', 'python'], ['PyPy3', 'python'],
     ['Java 8', 'java'], ['Java 8 (OpenJDK)', 'java'], ['Java 15', 'java'],
   ] as const;
-  const rows = [...variants.map(([label]) => label), 'Kotlin (JVM)', 'C++27'].map((language, index) => ({
+  const rows = [...variants.map(([label]) => label), 'Unknown BOJ language', 'C++27'].map((language, index) => ({
     submissionId: String(index + 1), accountContext: 'alice', problemId: 1330,
     rawVerdict: 'Accepted', language, submittedAt: '2026-11-28T00:00:00.000Z',
     memoryKb: null, executionTimeMs: null,
@@ -72,7 +91,7 @@ test('selects only the signed-in user\'s accepted rows in supported languages', 
   const row = { submissionId: '1', accountContext: 'alice', problemId: 1330, rawVerdict: '맞았습니다!!',
     language: 'Python 3', submittedAt: null, memoryKb: null, executionTimeMs: null };
   const rows = [row, { ...row, submissionId: '2', accountContext: 'bob' }, { ...row, submissionId: '3', rawVerdict: '틀렸습니다' },
-    { ...row, submissionId: '4', language: 'Kotlin (JVM)' }, { ...row, submissionId: '5', language: 'Rust 2021' }];
+    { ...row, submissionId: '4', language: 'Unknown BOJ language' }, { ...row, submissionId: '5', language: 'Rust 2021' }];
   expect(acceptedRows(rows, 'alice').map((item) => item.submissionId)).toEqual(['1', '5']);
   const stamped = (id: string, submittedAt: string | null, rawVerdict = '맞았습니다!!') => ({ ...row, submissionId: id, submittedAt, rawVerdict });
   const since = Date.parse('2026-11-27T08:00:00.000Z');

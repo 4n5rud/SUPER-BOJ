@@ -24,6 +24,10 @@
     "accepted": true
   },
   {
+    "request": {"protocolVersion":1,"requestId":"8f918d3c-9d41-4944-8b07-b72eb7e4c942","type":"IMPORT_ACCEPTED_SUBMISSION","payload":{"accountContext":"fixture_user","submissionId":"9002","problemId":1000,"problemTitle":"A+B","language":"Kotlin (JVM)","source":"fun main() = println(3)","rawVerdict":"Accepted"}},
+    "accepted": true
+  },
+  {
     "request": {"protocolVersion":1,"requestId":"8f918d3c-9d41-4944-8b07-b72eb7e4c936","type":"GET_HISTORY","payload":{"accountContext":"fixture_user","problemId":1000,"limit":30}},
     "accepted": true
   },

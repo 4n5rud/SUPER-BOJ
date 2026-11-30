@@ -14,7 +14,7 @@
 {"protocolVersion":1,"requestId":"55c6f721-b304-4a89-a4b5-5a2a746baa90","type":"RESPONSE","ok":true,"payload":{"status":"PONG"}}
 ```
 
-오류 응답은 `ok:false`와 `error.code`, `error.message`, `error.retryable`을 전달합니다. 연결 시작 시 `HELLO`로 버전과 언어를 확인합니다. `HELLO` 응답의 `languages`는 `["rust","c","cpp","python","java","javascript","ruby"]`입니다. stdout은 프레임에만 사용합니다.
+오류 응답은 `ok:false`와 `error.code`, `error.message`, `error.retryable`을 전달합니다. 연결 시작 시 `HELLO`로 버전과 언어를 확인합니다. `HELLO` 응답의 `languages`는 `["rust","c","cpp","python","java","javascript","ruby","go","swift","perl","bash"]`입니다. stdout은 프레임에만 사용합니다.
 
 응답에 다른 정수 프로토콜 버전이 있으면 확장은 `PROTOCOL_VERSION_MISMATCH`로 연결을 종료합니다. 연결이 끊기면 대기 중인 요청을 실패 처리합니다. 이후 새 요청을 받으면 100ms부터 최대 2초까지 지수적으로 대기한 뒤 다시 연결하며, `HELLO` 성공 시 대기 시간을 초기화합니다.
 
@@ -44,7 +44,7 @@
 
 ## 실행 언어
 
-`language`는 `rust`, `c`, `cpp`, `python`, `java`, `javascript`, `ruby` 중 하나입니다. `GET_TOOLCHAINS`는 `{toolchains: [{language, available, path, version}]}`을 반환합니다. 도구를 찾지 못한 언어는 `path`와 `version` 없이 `available:false`입니다. 그 언어를 실행하면 `status:"TOOLCHAIN_NOT_FOUND"`를 반환합니다. 언어별 명령은 [실행 언어 결정](decisions/0007-language-profiles.md)에 있습니다.
+`language`는 `rust`, `c`, `cpp`, `python`, `java`, `javascript`, `ruby`, `go`, `swift`, `perl`, `bash` 중 하나입니다. `GET_TOOLCHAINS`는 `{toolchains: [{language, available, path, version}]}`을 반환합니다. 도구를 찾지 못한 언어는 `path`와 `version` 없이 `available:false`입니다. 그 언어를 실행하면 `status:"TOOLCHAIN_NOT_FOUND"`를 반환합니다. 언어별 명령은 [실행 언어 결정](decisions/0007-language-profiles.md)에 있습니다.
 
 제출 준비, 준비 기록 조회, 제출 확인은 같은 `language`를 사용합니다. 기존 v1 요청과의 호환을 위해 생략하면 `rust`로 처리합니다. Rust 외 제출 연결에는 확장과 로컬 Core를 함께 업데이트해야 합니다. Core는 요청 언어가 준비 기록과 일치하는지 확인합니다.
 
@@ -64,7 +64,7 @@
 - 준비 요청의 `accountContext`는 실제 계정을 모르는 경우 null입니다. 확인과 이력 조회에는 명시적인 계정을 전달합니다.
 - `CREATE_SUBMISSION_INTENT`는 `{intentId, sourceHash}`를 반환합니다. `GET_PENDING_INTENTS`는 `{intents: [{intentId, sourceHash, createdAt}]}`을 반환합니다.
 - `CONFIRM_SUBMISSION`은 `{submissionId, duplicate}`를 반환합니다. 준비 소스와 대조한 코드가 다르면 `SUBMISSION_MISMATCH` 오류를 반환합니다.
-- `IMPORT_ACCEPTED_SUBMISSION`은 확장의 Service Worker가 백준 채점 현황에서 감지한 내 정답 제출을 기록할 때 보냅니다. 준비 기록 없이 저장하고 GitHub 동기화 큐에 넣으며 `{submissionId, duplicate, updated}`를 반환합니다. 같은 제출 번호가 이미 있으면 `duplicate`가 true이고, 기존 판정이 정답이 아니었거나 실행 시간과 메모리가 비어 있었으면 값을 채우고 `updated`가 true입니다(새로 저장한 경우 `updated`는 없습니다). 같은 제출 번호를 다른 코드로 다시 보내면 `SUBMISSION_MISMATCH`, 정답이 아니면 `INVALID_MESSAGE`, 활성 저장소가 없거나 자동 동기화가 꺼져 있으면 `AUTO_SYNC_DISABLED` 오류를 반환합니다.
+- `IMPORT_ACCEPTED_SUBMISSION`은 확장의 Service Worker가 백준 채점 현황에서 감지한 내 정답 제출을 기록할 때 보냅니다. 준비 기록 없이 저장하고 GitHub 동기화 큐에 넣으며 `{submissionId, duplicate, updated}`를 반환합니다. 같은 제출 번호가 이미 있으면 `duplicate`가 true이고, 기존 판정이 정답이 아니었거나 실행 시간과 메모리가 비어 있었으면 값을 채우고 `updated`가 true입니다(새로 저장한 경우 `updated`는 없습니다). 자동 가져오기에서 `language`는 프로필 식별자 또는 [카탈로그](../packages/protocol/boj-source-languages.json)의 정확한 언어 표기를 받습니다. 같은 제출 번호를 다른 코드로 다시 보내면 `SUBMISSION_MISMATCH`, 정답이 아니면 `INVALID_MESSAGE`, 활성 저장소가 없거나 자동 동기화가 꺼져 있으면 `AUTO_SYNC_DISABLED` 오류를 반환합니다.
 - `UPDATE_VERDICT`는 `{submissionId, updated}`를 반환합니다. 판정 원문은 `rawVerdict`로 보존합니다.
 - `GET_HISTORY`는 `{attempts, nextCursor}`를 반환합니다. 다음 페이지에는 `nextCursor`를 `before`로 전달합니다. 목록의 기본 제한은 30건이며 1–100건 범위를 지원합니다.
 - `GET_ATTEMPT`는 이력 항목과 당시의 `source`를 반환합니다. 이력 항목에는 `id`, `accountContext`, `problemId`, `problemTitle`, `problemUrl`, `submissionId`, `language`, `sourceHash`, `verdict`, `rawVerdict`, `executionTimeMs`, `memoryKb`, `submittedAt`, `createdAt`, `updatedAt`, `gitStatus`, `commitSha`, `commitUrl`이 포함됩니다.

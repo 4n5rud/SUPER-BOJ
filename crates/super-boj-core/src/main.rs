@@ -2,6 +2,7 @@ mod git;
 mod github_api;
 mod ipc;
 mod runner;
+mod source_languages;
 mod storage;
 #[cfg(windows)]
 mod windows_job;

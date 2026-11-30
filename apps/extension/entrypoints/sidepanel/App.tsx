@@ -16,6 +16,10 @@ const profiles = {
   java: { label: 'Java', submissionLabel: 'Java 11', template: 'public class Main {\n    public static void main(String[] args) {\n        \n    }\n}\n', tool: 'JDK 11' },
   javascript: { label: 'JavaScript', submissionLabel: 'node.js', template: '', tool: 'Node.js' },
   ruby: { label: 'Ruby', submissionLabel: 'Ruby', template: '', tool: 'Ruby' },
+  go: { label: 'Go', submissionLabel: 'Go', template: 'package main\n\nfunc main() {\n}\n', tool: 'Go' },
+  swift: { label: 'Swift', submissionLabel: 'Swift', template: '', tool: 'Swift' },
+  perl: { label: 'Perl', submissionLabel: 'Perl', template: '', tool: 'Perl' },
+  bash: { label: 'Bash', submissionLabel: 'Bash', template: '', tool: 'Bash' },
 };
 const context = z.object({ problem: problemSchema.nullable(), rows: z.array(statusSchema).nullable() });
 const toolchains = z.object({ toolchains: z.array(z.object({ language: z.string(), available: z.boolean(), version: z.string().optional() })) });
