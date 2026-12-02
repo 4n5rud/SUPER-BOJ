@@ -20,6 +20,14 @@ async fn main() -> anyhow::Result<()> {
         {
             ipc::serve().await
         }
+        [manifest, extension]
+            if extension == "super-boj@4n5rud.github.io"
+                && std::path::Path::new(manifest).is_absolute()
+                && std::path::Path::new(manifest).file_name()
+                    == Some(std::ffi::OsStr::new("com.superboj.core.json")) =>
+        {
+            ipc::serve().await
+        }
         [arg] if arg == "doctor" => {
             println!(
                 "{}",

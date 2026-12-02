@@ -344,7 +344,7 @@ fn confirm(conn: &mut Connection, request: Confirm) -> Result<Value, StoreError>
         return Err(mismatch());
     }
     let existing = tx.query_row(
-        "SELECT problem_id=?3 AND source_code=?4 AND language=?5 FROM submissions WHERE account_context=?1 AND boj_submission_id=?2",
+        "SELECT problem_id=?3 AND source_code=?4 AND language=?5 COLLATE NOCASE FROM submissions WHERE account_context=?1 AND boj_submission_id=?2",
         params![request.account_context, request.submission_id, request.problem_id, request.source, request.language.as_str()], |row| row.get::<_, bool>(0),
     ).optional()?;
     if let Some(same) = existing {
@@ -424,7 +424,7 @@ fn import(conn: &mut Connection, request: Import) -> Result<Value, StoreError> {
         ));
     }
     let existing = tx.query_row(
-        "SELECT id, problem_id=?3 AND source_code=?4 AND language=?5, verdict FROM submissions WHERE account_context=?1 AND boj_submission_id=?2",
+        "SELECT id, problem_id=?3 AND source_code=?4 AND language=?5 COLLATE NOCASE, verdict FROM submissions WHERE account_context=?1 AND boj_submission_id=?2",
         params![request.account_context, request.submission_id, request.problem_id, request.source, request.language.as_str()],
         |row| Ok((row.get::<_, i64>(0)?, row.get::<_, bool>(1)?, row.get::<_, String>(2)?)),
     ).optional()?;

@@ -1,3 +1,4 @@
+import { extensionApi } from '../../adapters/extension-api';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { submissionLanguage, type Problem, type Status } from '../../adapters/boj';
@@ -22,7 +23,7 @@ export async function prepareSubmission(problem: Problem, language: Language, so
     problemId: problem.problemId, problemTitle: problem.title, source, ...(language === 'rust' ? {} : { language }),
   }, intentSchema);
   await navigator.clipboard.writeText(source);
-  await chrome.tabs.create({ url: new URL(`/submit/${problem.problemId}`, problem.url).href });
+  await extensionApi().tabs.create({ url: new URL(`/submit/${problem.problemId}`, problem.url).href });
 }
 
 export function Submissions({ rows, online, openSetup, refresh, report }: {

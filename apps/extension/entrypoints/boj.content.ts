@@ -1,3 +1,4 @@
+import { extensionApi, isFirefox } from '../adapters/extension-api';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { account, acceptedRows, acceptedVerdict, autoSyncLanguage, matches, parseProblem, parseStatus, problemTitle, siteUrl, type Status } from '../adapters/boj';
 
@@ -11,7 +12,7 @@ const watchMs = 10 * 60 * 1000;
 
 async function remembered(): Promise<string[]> {
   try {
-    const value = (await chrome.storage.local.get(uploadedKey))[uploadedKey];
+    const value = (await extensionApi().storage.local.get(uploadedKey))[uploadedKey];
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
   } catch { return []; }
 }
@@ -19,14 +20,14 @@ async function remembered(): Promise<string[]> {
 async function remember(key: string) {
   const list = (await remembered()).filter((item) => item !== key);
   list.unshift(key);
-  await chrome.storage.local.set({ [uploadedKey]: list.slice(0, maxRemembered) }).catch(() => undefined);
+  await extensionApi().storage.local.set({ [uploadedKey]: list.slice(0, maxRemembered) }).catch(() => undefined);
 }
 
 type Failures = Record<string, { attempts: number; permanent: boolean }>;
 
 async function failures(): Promise<Failures> {
   try {
-    const value = (await chrome.storage.local.get(failedKey))[failedKey];
+    const value = (await extensionApi().storage.local.get(failedKey))[failedKey];
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Failures : {};
   } catch { return {}; }
 }
@@ -37,7 +38,7 @@ async function fail(key: string, permanent: boolean) {
   const { [key]: previous, ...rest } = all;
   const next = { ...rest, [key]: { attempts: (previous?.attempts ?? 0) + 1, permanent: permanent || previous?.permanent === true } };
   const kept = Object.fromEntries(Object.entries(next).slice(-maxRemembered));
-  await chrome.storage.local.set({ [failedKey]: kept }).catch(() => undefined);
+  await extensionApi().storage.local.set({ [failedKey]: kept }).catch(() => undefined);
 }
 
 const permanentErrors = ['BOJ_SOURCE_NOT_CODE', 'BOJ_PARSING_FAILED', 'SUBMISSION_MISMATCH', 'INVALID_MESSAGE'];
@@ -71,7 +72,7 @@ async function upload(row: Status) {
   const source = await text(`/source/download/${row.submissionId}`, true);
   const title = problemTitle(await text(`/problem/${row.problemId}`, false));
   if (!source || !title) throw new Error('BOJ_PARSING_FAILED');
-  const reply = await chrome.runtime.sendMessage({
+  const reply = await extensionApi().runtime.sendMessage({
     type: 'BOJ_ACCEPTED',
     submission: {
       accountContext: row.accountContext, submissionId: row.submissionId, problemId: row.problemId,
@@ -93,7 +94,7 @@ function watchAcceptedSubmissions() {
     if (running) { again = true; return; }
     running = true;
     try {
-      const ready = await chrome.runtime.sendMessage({ type: 'BOJ_AUTO_UPLOAD_READY' });
+      const ready = await extensionApi().runtime.sendMessage({ type: 'BOJ_AUTO_UPLOAD_READY' });
       const since = ready?.ok && ready.data?.ready === true ? ready.data.since : undefined;
       if (typeof since !== 'number') return;
       const done = new Set(await remembered());
@@ -137,8 +138,11 @@ function watchAcceptedSubmissions() {
 export default defineContentScript({
   matches: [...matches],
   main() {
-    chrome.runtime.onMessage.addListener((message, sender, respond) => {
-      if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('background.js') || message?.type !== 'READ_BOJ') return;
+    extensionApi().runtime.onMessage.addListener((message, sender, respond) => {
+      const { runtime } = extensionApi();
+      const fromBackground = sender.url === runtime.getURL('background.js')
+        || (isFirefox() && sender.url === runtime.getURL('_generated_background_page.html'));
+      if (sender.id !== runtime.id || !fromBackground || message?.type !== 'READ_BOJ') return;
       try {
         respond({ problem: parseProblem(document, location.href), rows: parseStatus(document, location.href) });
       } catch {

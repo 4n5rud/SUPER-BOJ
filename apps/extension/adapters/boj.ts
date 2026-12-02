@@ -142,6 +142,9 @@ export function submissionLanguage(label: string): Language | undefined {
     case 'swift': return 'swift';
     case 'perl': return 'perl';
     case 'bash': return 'bash';
+    case 'awk': return 'awk';
+    case 'sed': return 'sed';
+    case 'tcl': return 'tcl';
     default: return undefined;
   }
 }

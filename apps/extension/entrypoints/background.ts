@@ -1,3 +1,4 @@
+import { extensionApi, isFirefox } from '../adapters/extension-api';
 import { defineBackground } from 'wxt/utils/define-background';
 import { z } from 'zod';
 import { isAcceptedVerdict, problemSchema, siteUrl, statusSchema } from '../adapters/boj';
@@ -16,11 +17,16 @@ export default defineBackground(() => {
   const native = new NativeClient(async () => authorization(await readGithubSession()));
   let changingGithub = false;
   const recordAutoUploadSince = (autoSync: boolean) => autoSync
-    ? chrome.storage.local.set({ [sinceKey]: Date.now() })
-    : chrome.storage.local.remove(sinceKey);
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
-  chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    const fromBoj = sender.id === chrome.runtime.id && sender.tab !== undefined && sender.frameId === 0
+    ? extensionApi().storage.local.set({ [sinceKey]: Date.now() })
+    : extensionApi().storage.local.remove(sinceKey);
+  if (isFirefox()) {
+    const sidebar = Reflect.get(extensionApi(), 'sidebarAction') as { open(): Promise<void> };
+    extensionApi().action.onClicked.addListener(() => void sidebar.open().catch(console.error));
+  } else {
+    void extensionApi().sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+  }
+  extensionApi().runtime.onMessage.addListener((message, sender, respond) => {
+    const fromBoj = sender.id === extensionApi().runtime.id && sender.tab !== undefined && sender.frameId === 0
       && !!sender.url && !!siteUrl(sender.url);
     if (fromBoj && (message?.type === 'BOJ_AUTO_UPLOAD_READY' || message?.type === 'BOJ_ACCEPTED')) {
       const handleBoj = async () => {
@@ -30,13 +36,13 @@ export default defineBackground(() => {
         if (message.type === 'BOJ_AUTO_UPLOAD_READY') {
           // Only submissions accepted after automatic upload was turned on are uploaded.
           if (!autoSync) {
-            await chrome.storage.local.remove(sinceKey);
+            await extensionApi().storage.local.remove(sinceKey);
             return { ready: false, since: null };
           }
-          const stored = (await chrome.storage.local.get(sinceKey))[sinceKey];
+          const stored = (await extensionApi().storage.local.get(sinceKey))[sinceKey];
           if (typeof stored === 'number') return { ready: true, since: stored };
           const since = Date.now();
-          await chrome.storage.local.set({ [sinceKey]: since });
+          await extensionApi().storage.local.set({ [sinceKey]: since });
           return { ready: true, since };
         }
         if (!autoSync) throw new Error('AUTO_SYNC_DISABLED');
@@ -50,7 +56,7 @@ export default defineBackground(() => {
       );
       return true;
     }
-    if (sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('sidepanel.html')) return;
+    if (sender.id !== extensionApi().runtime.id || sender.url !== extensionApi().runtime.getURL('sidepanel.html')) return;
     const handle = async () => {
       if (message?.type === 'GITHUB_CONFIGURE' || message?.type === 'GITHUB_SIGN_OUT') {
         if (changingGithub) throw new Error('GitHub 설정을 변경 중입니다.');
@@ -58,7 +64,7 @@ export default defineBackground(() => {
         try {
           const session = await readGithubSession();
           if (message.type === 'GITHUB_SIGN_OUT') {
-            await chrome.storage.session.remove(githubSessionKey);
+            await extensionApi().storage.session.remove(githubSessionKey);
             if (session?.remoteUrl) await native.request('SET_GITHUB_AUTH', { auth: null });
             return { signedOut: true };
           }
@@ -76,7 +82,7 @@ export default defineBackground(() => {
             await native.request('SET_GITHUB_AUTH', { auth: authorization(session) }).catch(() => undefined);
             throw error;
           }
-          await chrome.storage.session.set({ [githubSessionKey]: { ...session, remoteUrl: target.remoteUrl } });
+          await extensionApi().storage.session.set({ [githubSessionKey]: { ...session, remoteUrl: target.remoteUrl } });
           await recordAutoUploadSince(target.autoSync);
           return result;
         } finally {
@@ -90,9 +96,9 @@ export default defineBackground(() => {
         return result;
       }
       if (message?.type !== 'READ_CONTEXT') throw new Error('INVALID_MESSAGE');
-      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const [tab] = await extensionApi().tabs.query({ active: true, lastFocusedWindow: true });
       if (tab?.id === undefined || !tab.url || !siteUrl(tab.url)) return { problem: null, rows: null };
-      const value = await chrome.tabs.sendMessage(tab.id, { type: 'READ_BOJ' }, { frameId: 0 });
+      const value = await extensionApi().tabs.sendMessage(tab.id, { type: 'READ_BOJ' }, { frameId: 0 });
       if (value?.error) throw new Error('BOJ_PARSING_FAILED');
       const snapshot = snapshotSchema.parse(value);
       if (snapshot.problem && new URL(snapshot.problem.url).pathname !== new URL(tab.url).pathname.replace(/\/$/, '')) {

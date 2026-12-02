@@ -1,7 +1,8 @@
+import { extensionApi } from '../../adapters/extension-api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { problemSchema, statusSchema, type Problem, type Status } from '../../adapters/boj';
-import { coreInstaller, installationGuide } from '../../adapters/core-install';
+import { coreInstaller, firefoxInstallationGuide, installationGuide } from '../../adapters/core-install';
 import { callNative } from '../../adapters/native';
 import { languageSchema, type Language } from '../../adapters/protocol';
 import { Editor } from './Editor';
@@ -20,6 +21,9 @@ const profiles = {
   swift: { label: 'Swift', submissionLabel: 'Swift', template: '', tool: 'Swift' },
   perl: { label: 'Perl', submissionLabel: 'Perl', template: '', tool: 'Perl' },
   bash: { label: 'Bash', submissionLabel: 'Bash', template: '', tool: 'Bash' },
+  awk: { label: 'awk', submissionLabel: 'awk', template: '', tool: 'GNU Awk 또는 awk' },
+  sed: { label: 'sed', submissionLabel: 'sed', template: '', tool: 'GNU sed 또는 sed' },
+  tcl: { label: 'Tcl', submissionLabel: 'Tcl', template: '', tool: 'tclsh' },
 };
 const context = z.object({ problem: problemSchema.nullable(), rows: z.array(statusSchema).nullable() });
 const toolchains = z.object({ toolchains: z.array(z.object({ language: z.string(), available: z.boolean(), version: z.string().optional() })) });
@@ -68,6 +72,7 @@ export default function App() {
   const connectionCheck = useRef(0);
   const connectionPending = useRef(false);
   const [installer, setInstaller] = useState<string>();
+  const installerLabel = installer === firefoxInstallationGuide ? 'Firefox 로컬 실행 도구 설치 안내' : '로컬 실행 도구 다운로드';
   const [message, setMessage] = useState('');
   const [preparingSubmission, setPreparingSubmission] = useState(false);
   const [contextError, setContextError] = useState('');
@@ -84,7 +89,7 @@ export default function App() {
   const refresh = useCallback(async () => {
     const revision = ++generation.current;
     try {
-      const reply = await chrome.runtime.sendMessage({ type: 'READ_CONTEXT' });
+      const reply = await extensionApi().runtime.sendMessage({ type: 'READ_CONTEXT' });
       if (reply?.ok !== true) throw new Error(reply?.error || 'BOJ_CONTEXT_UNAVAILABLE');
       const parsed = context.parse(reply.data);
       if (revision !== generation.current) return;
@@ -125,17 +130,17 @@ export default function App() {
     void connect();
     void refresh();
     let active = true;
-    void chrome.runtime.getPlatformInfo().then((platform) => {
-      if (active) setInstaller(coreInstaller(chrome.runtime.id, platform));
+    void extensionApi().runtime.getPlatformInfo().then((platform) => {
+      if (active) setInstaller(coreInstaller(extensionApi().runtime.id, platform));
     }).catch(() => undefined);
     const activation = () => void refresh();
     const update = (_id: number, change: chrome.tabs.OnUpdatedInfo, tab: chrome.tabs.Tab) => {
       if (tab.active && (change.status === 'complete' || change.url)) void refresh();
     };
-    chrome.tabs.onActivated.addListener(activation);
-    chrome.tabs.onUpdated.addListener(update);
-    chrome.windows.onFocusChanged.addListener(activation);
-    void chrome.storage.local.get(['settings', 'language']).then(({ settings, language }) => {
+    extensionApi().tabs.onActivated.addListener(activation);
+    extensionApi().tabs.onUpdated.addListener(update);
+    extensionApi().windows.onFocusChanged.addListener(activation);
+    void extensionApi().storage.local.get(['settings', 'language']).then(({ settings, language }) => {
       const selected = languageSchema.safeParse(language);
       if (selected.success) setLanguage(selected.data);
       const parsed = settingsSchema.safeParse(settings);
@@ -146,9 +151,9 @@ export default function App() {
       ++generation.current;
       ++connectionCheck.current;
       connectionPending.current = false;
-      chrome.tabs.onActivated.removeListener(activation);
-      chrome.tabs.onUpdated.removeListener(update);
-      chrome.windows.onFocusChanged.removeListener(activation);
+      extensionApi().tabs.onActivated.removeListener(activation);
+      extensionApi().tabs.onUpdated.removeListener(update);
+      extensionApi().windows.onFocusChanged.removeListener(activation);
     };
   }, [connect, refresh]);
 
@@ -162,17 +167,17 @@ export default function App() {
     };
     window.addEventListener('focus', resume);
     document.addEventListener('visibilitychange', resume);
-    chrome.windows.onFocusChanged.addListener(windowFocus);
+    extensionApi().windows.onFocusChanged.addListener(windowFocus);
     return () => {
       window.removeEventListener('focus', resume);
       document.removeEventListener('visibilitychange', resume);
-      chrome.windows.onFocusChanged.removeListener(windowFocus);
+      extensionApi().windows.onFocusChanged.removeListener(windowFocus);
     };
   }, [connect, probe.online]);
 
   useEffect(() => {
     let active = true;
-    void writeQueue.current.then(() => chrome.storage.local.get(draftId)).then((entries) => {
+    void writeQueue.current.then(() => extensionApi().storage.local.get(draftId)).then((entries) => {
       if (!active) return;
       const value = entries[draftId];
       source.current = typeof value === 'string' ? value : profile.template;
@@ -186,7 +191,7 @@ export default function App() {
 
   const save = (value: string) => {
     source.current = value;
-    writeQueue.current = writeQueue.current.then(() => chrome.storage.local.set({ [draftId]: value }))
+    writeQueue.current = writeQueue.current.then(() => extensionApi().storage.local.set({ [draftId]: value }))
       .catch((error: unknown) => setMessage(String(error)));
   };
 
@@ -270,11 +275,11 @@ export default function App() {
       <p>{probe.detail}</p>
       <p className="muted">로컬 테스트, 제출 기록 연결, GitHub 동기화에 로컬 연결 도구가 필요합니다.</p>
       <p className="muted">설치 후 Chrome으로 돌아오면 연결을 자동으로 확인합니다.</p>
-      {installer && <p><a href={installer}>로컬 실행 도구 다운로드</a></p>}
+      {installer && <p><a href={installer}>{installerLabel}</a></p>}
       <details open={installer ? undefined : true}><summary>수동 설치</summary>
         <p><a href={installationGuide} target="_blank" rel="noreferrer">운영체제별 설치 방법</a></p>
-        <pre>{chrome.runtime.id}</pre>
-        <button onClick={() => void navigator.clipboard.writeText(chrome.runtime.id)
+        <pre>{extensionApi().runtime.id}</pre>
+        <button onClick={() => void navigator.clipboard.writeText(extensionApi().runtime.id)
           .then(() => setMessage('확장 ID를 복사했습니다.')).catch((error: unknown) => setMessage(String(error)))}>
           확장 ID 복사
         </button>
@@ -326,7 +331,7 @@ export default function App() {
             <select aria-label="언어" value={language} disabled={!!job} onChange={(event) => {
               const value = languageSchema.parse(event.target.value);
               setLanguage(value);
-              void chrome.storage.local.set({ language: value }).catch((error: unknown) => setMessage(String(error)));
+              void extensionApi().storage.local.set({ language: value }).catch((error: unknown) => setMessage(String(error)));
             }}>{languageSchema.options.map((value) => <option key={value} value={value}>{profiles[value].label}</option>)}</select>
             <div className="editor-actions" role="group" aria-label="에디터 작업">
               <button className="icon-button" type="button" aria-label="코드 복사" title="코드 복사" disabled={!display}
@@ -379,7 +384,7 @@ export default function App() {
                 {!tool?.available && <div className="toolbar">
                   <span className="muted">{checkingConnection ? '실행 도구 확인 중…' : probe.online ? '실행 도구가 필요합니다.' : '로컬 연결이 필요합니다.'}</span>
                   {!checkingConnection && (!probe.online && installer
-                    ? <a href={installer}>로컬 실행 도구 다운로드</a>
+                    ? <a href={installer}>{installerLabel}</a>
                     : <button type="button" onClick={() => setScreen('Settings')}>{probe.online ? '언어 실행 도구 확인' : '설치 안내'}</button>)}
                 </div>}
                 {testView === 'results' ? <div className="test-results" aria-live="polite">
@@ -418,13 +423,13 @@ export default function App() {
           <label>테마 <select value={settings.theme} onChange={(event) => {
             const value = settingsSchema.parse({ ...settings, theme: event.target.value });
             setSettings(value);
-            void chrome.storage.local.set({ settings: value }).catch((error: unknown) => setMessage(String(error)));
+            void extensionApi().storage.local.set({ settings: value }).catch((error: unknown) => setMessage(String(error)));
           }}><option value="dark">다크</option><option value="light">라이트</option></select></label>
           <label>글자 크기 <input type="number" min="10" max="28" value={settings.fontSize} onChange={(event) => {
             const parsed = settingsSchema.safeParse({ ...settings, fontSize: event.target.valueAsNumber });
             if (parsed.success) {
               setSettings(parsed.data);
-              void chrome.storage.local.set({ settings: parsed.data }).catch((error: unknown) => setMessage(String(error)));
+              void extensionApi().storage.local.set({ settings: parsed.data }).catch((error: unknown) => setMessage(String(error)));
             }
           }} /></label>
         </section>}

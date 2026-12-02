@@ -1,6 +1,6 @@
 <h1 align="center"><img src="docs/images/super-boj-logo.png" width="560" alt="SUPER_BOJ"></h1>
 
-백준 문제 옆에서 코드를 작성하고 로컬에서 테스트하는 Chrome 확장 프로그램입니다. 확인한 제출의 소스와 채점 결과를 보관하고, 연결한 GitHub 저장소에 동기화할 수 있습니다. 현재 Pre-alpha 버전입니다.
+백준 문제 옆에서 코드를 작성하고 로컬에서 테스트하는 브라우저 확장입니다. 확인한 제출의 소스와 채점 결과를 보관하고, 연결한 GitHub 저장소에 동기화할 수 있습니다. 현재 Pre-alpha 버전입니다.
 
 - <a href="#소스에서-설치하기"><img src="docs/images/icons/terminal.svg" width="14" height="14" alt=""> 소스에서 설치</a>
 - <a href="#사용-방법"><img src="docs/images/icons/list.svg" width="14" height="14" alt=""> 사용 방법</a>
@@ -20,11 +20,13 @@ pnpm build
 2. **압축해제된 확장 프로그램을 로드합니다**를 선택하고 `apps/extension/.output/chrome-mv3`를 지정합니다. macOS에서 `.output`이 보이지 않으면 **⌘ + ⇧ + .**을 누릅니다.
 3. 로컬 테스트, 제출 연결, GitHub 동기화를 사용하려면 로컬 연결 도구를 설치합니다. 소스 빌드에는 Rust stable이 필요합니다. 설치 후 패널의 **설정**에서 **로컬 실행** 항목의 **연결 테스트**를 누릅니다. [운영체제별 설치](docs/INSTALLATION.md)
 
+Firefox 128 이상에서는 `pnpm build:firefox`로 빌드한 후 임시 확장과 Core를 등록합니다. [Firefox 설치](docs/INSTALLATION.md#firefox에서-설치하기)
+
 ## 사용 방법
 
 1. **초안 작성.** 백준 문제 페이지에서 SUPER_BOJ 아이콘을 누릅니다. **에디터**에서 언어를 선택하고 코드를 입력하면 초안이 자동으로 저장됩니다.
 2. **로컬 테스트.** 에디터의 **전체 실행**을 누르면 오른쪽 패널에 케이스별 결과가 표시됩니다. **테스트 케이스** 탭에서 예제와 사용자 입력을 개별 실행할 수 있습니다. 선택한 언어의 컴파일러나 인터프리터가 필요합니다. 실행 코드는 사용자 계정 권한으로 동작하므로 직접 작성하고 신뢰하는 코드만 실행합니다. 지원 범위와 실행 권한은 [언어 프로필](docs/decisions/0007-language-profiles.md)과 [보안 문서](docs/SECURITY.md)를 참고합니다.
-3. **제출과 이력 연결.** 문제 페이지에서 에디터의 **공식 제출** 아이콘을 누르면 코드를 복사하고 공식 제출 페이지를 엽니다. 같은 언어를 선택하고 코드를 붙여넣어 직접 제출합니다. 제출 전에 로컬 연결을 설정하면 준비 기록도 저장됩니다. 백준 채점 현황을 연 뒤 에디터의 **제출 기록 연결**에서 내 제출 행과 준비 기록을 선택하고, 공식 제출 코드를 붙여넣어 확인합니다. C11, C++17, Python 3, Java 11, Rust 2021, node.js, Ruby, Go, Swift, Perl, Bash의 기록을 연결할 수 있습니다. [백준 제출 연동](docs/BOJ_INTEGRATION.md)
+3. **제출과 이력 연결.** 문제 페이지에서 에디터의 **공식 제출** 아이콘을 누르면 코드를 복사하고 공식 제출 페이지를 엽니다. 같은 언어를 선택하고 코드를 붙여넣어 직접 제출합니다. 제출 전에 로컬 연결을 설정하면 준비 기록도 저장됩니다. 백준 채점 현황을 연 뒤 에디터의 **제출 기록 연결**에서 내 제출 행과 준비 기록을 선택하고, 공식 제출 코드를 붙여넣어 확인합니다. C11, C++17, Python 3, Java 11, Rust 2021, node.js, Ruby, Go, Swift, Perl, Bash, awk, sed, Tcl의 기록을 연결할 수 있습니다. [백준 제출 연동](docs/BOJ_INTEGRATION.md)
 
 ## GitHub 자동 동기화
 

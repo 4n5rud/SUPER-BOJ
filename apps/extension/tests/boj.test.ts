@@ -30,6 +30,7 @@ test('matches supported BOJ language labels to the corresponding profiles', () =
   expect(['PyPy3', 'C++20', 'Java 8', 'Kotlin'].map(submissionLanguage))
     .toEqual([undefined, undefined, undefined, undefined]);
   expect(['Go', 'Swift', 'Perl', 'Bash'].map(submissionLanguage)).toEqual(['go', 'swift', 'perl', 'bash']);
+  expect(['awk', 'sed', 'Tcl'].map(submissionLanguage)).toEqual(['awk', 'sed', 'tcl']);
 });
 
 test('selects accepted submissions for languages without a local runtime profile', () => {

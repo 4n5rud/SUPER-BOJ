@@ -1,3 +1,4 @@
+import { extensionApi } from '../../adapters/extension-api';
 import { useEffect, useRef, useState } from 'react';
 import { authorizeGithub, createGithubRepository, GithubPermissionError, githubClientId, githubSessionKey, listGithubRepositories, readGithubSession, requestGithubPermissions, validRepositoryName, type GithubRepository } from '../../adapters/github';
 
@@ -44,7 +45,7 @@ export function GithubConnect({ online, onConnected, report }: Props) {
       if (!await requestGithubPermissions()) throw new Error('GitHub 연결 권한을 허용하세요.');
       const session = await authorizeGithub(setCode, controller.signal);
       const rows = await listGithubRepositories(session.token, controller.signal);
-      await chrome.storage.session.set({ [githubSessionKey]: session });
+      await extensionApi().storage.session.set({ [githubSessionKey]: session });
       setRepositories(rows);
       setRepository('');
       setAutoSync(true);
@@ -61,7 +62,7 @@ export function GithubConnect({ online, onConnected, report }: Props) {
 
   async function configure(match: GithubRepository, attempts = 1) {
     for (let attempt = 1; ; attempt++) {
-      const reply = await chrome.runtime.sendMessage({ type: 'GITHUB_CONFIGURE', target: {
+      const reply = await extensionApi().runtime.sendMessage({ type: 'GITHUB_CONFIGURE', target: {
         remoteUrl: `https://github.com/${match.full_name}`, branch: match.default_branch, autoSync,
       } });
       if (reply?.ok === true) return reply.data as unknown;
@@ -142,7 +143,7 @@ export function GithubConnect({ online, onConnected, report }: Props) {
   async function signOut() {
     setBusy(true);
     try {
-      const reply = await chrome.runtime.sendMessage({ type: 'GITHUB_SIGN_OUT' });
+      const reply = await extensionApi().runtime.sendMessage({ type: 'GITHUB_SIGN_OUT' });
       if (!reply?.ok) throw new Error(reply?.error ?? '로그아웃을 확인하지 못했습니다.');
       setRepositories(undefined);
       setRepository('');

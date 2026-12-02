@@ -128,7 +128,10 @@
                 "go",
                 "swift",
                 "perl",
-                "bash"
+                "bash",
+                "awk",
+                "sed",
+                "tcl"
               ]
             },
             "source": {
@@ -220,7 +223,10 @@
                 "go",
                 "swift",
                 "perl",
-                "bash"
+                "bash",
+                "awk",
+                "sed",
+                "tcl"
               ]
             },
             "source": {
@@ -394,7 +400,10 @@
                 "go",
                 "swift",
                 "perl",
-                "bash"
+                "bash",
+                "awk",
+                "sed",
+                "tcl"
               ]
             },
             "problemTitle": {
@@ -473,7 +482,10 @@
                 "go",
                 "swift",
                 "perl",
-                "bash"
+                "bash",
+                "awk",
+                "sed",
+                "tcl"
               ]
             },
             "source": {
@@ -597,6 +609,9 @@
                 "swift",
                 "perl",
                 "bash",
+                "awk",
+                "sed",
+                "tcl",
                 "C++17",
                 "Java 8",
                 "Python 3",
@@ -665,7 +680,6 @@
                 "Fortran",
                 "Scheme",
                 "Ada",
-                "awk",
                 "OCaml",
                 "Brainf**k",
                 "Whitespace",
@@ -673,7 +687,6 @@
                 "Rhino",
                 "Cobol",
                 "Pike",
-                "sed",
                 "Boo",
                 "INTERCAL",
                 "bc",
@@ -879,7 +892,10 @@
                 "go",
                 "swift",
                 "perl",
-                "bash"
+                "bash",
+                "awk",
+                "sed",
+                "tcl"
               ]
             }
           },

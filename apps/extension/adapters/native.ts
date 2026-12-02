@@ -1,3 +1,4 @@
+import { extensionApi } from './extension-api';
 import { z } from 'zod';
 
 import { maxFrameBytes, requestSchema, responseSchema } from './protocol';
@@ -34,10 +35,11 @@ export class NativeClient {
   private async open(): Promise<chrome.runtime.Port> {
     const wait = this.reconnectAfter - performance.now();
     if (wait > 0) await new Promise<void>((resolve) => setTimeout(resolve, wait));
-    const port = chrome.runtime.connectNative('com.superboj.core');
+    const port = extensionApi().runtime.connectNative('com.superboj.core');
     this.port = port;
     port.onDisconnect.addListener(() => {
-      const detail = chrome.runtime.lastError?.message ?? '';
+      const portError = Reflect.get(port, 'error') as { message?: string } | null | undefined;
+      const detail = extensionApi().runtime.lastError?.message ?? portError?.message ?? '';
       const code = /not found|does not exist/i.test(detail) ? 'NATIVE_HOST_NOT_FOUND' : 'NATIVE_HOST_DISCONNECTED';
       this.clear(port, new Error(code));
     });
@@ -112,7 +114,7 @@ export class NativeClient {
 }
 
 export async function callNative<T>(type: string, payload: unknown, schema: z.ZodType<T>): Promise<T> {
-  const reply = await chrome.runtime.sendMessage({ type: 'NATIVE', command: type, payload });
+  const reply = await extensionApi().runtime.sendMessage({ type: 'NATIVE', command: type, payload });
   if (reply?.ok !== true) throw new Error(reply?.error ?? 'NATIVE_HOST_DISCONNECTED');
   return schema.parse(reply.data);
 }

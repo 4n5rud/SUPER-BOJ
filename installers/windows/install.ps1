@@ -1,6 +1,5 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidatePattern('^[a-p]{32}$')]
     [string]$ExtensionId,
     [Parameter(Mandatory = $true)]
     [string]$Binary
@@ -11,11 +10,17 @@ $hostName = 'com.superboj.core'
 $dataDirectory = Join-Path $env:LOCALAPPDATA 'SUPER_BOJ'
 $binDirectory = Join-Path $dataDirectory 'bin'
 $binaryPath = Join-Path $binDirectory 'super-boj-core.exe'
-$manifestPath = Join-Path $dataDirectory "$hostName.json"
-$registration = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$hostName"
+$isFirefox = $ExtensionId -ceq 'super-boj@4n5rud.github.io'
+if (!$isFirefox -and $ExtensionId -cnotmatch '^[a-p]{32}$') {
+    throw 'Use a Chrome extension ID or super-boj@4n5rud.github.io.'
+}
+$manifestDirectory = if ($isFirefox) { Join-Path $dataDirectory 'firefox' } else { $dataDirectory }
+$manifestPath = Join-Path $manifestDirectory "$hostName.json"
+$vendor = if ($isFirefox) { 'Mozilla' } else { 'Google\Chrome' }
+$registration = "HKCU:\Software\$vendor\NativeMessagingHosts\$hostName"
 $source = Get-Item -LiteralPath $Binary
 if ($source.PSIsContainer) { throw 'Select the native host .exe file.' }
-New-Item -ItemType Directory -Force -Path $binDirectory | Out-Null
+New-Item -ItemType Directory -Force -Path @($binDirectory, $manifestDirectory) | Out-Null
 $stagedBinary = Join-Path $binDirectory ("install-{0}.exe" -f [guid]::NewGuid())
 $stagedManifest = Join-Path $dataDirectory ("install-{0}.json" -f [guid]::NewGuid())
 try {
@@ -29,17 +34,21 @@ try {
         description = 'SUPER_BOJ Local Native Engine'
         path = $binaryPath
         type = 'stdio'
-        allowed_origins = @("chrome-extension://$ExtensionId/")
-    } | ConvertTo-Json
-    [IO.File]::WriteAllText($stagedManifest, $manifest, [Text.UTF8Encoding]::new($false))
+    }
+    if ($isFirefox) {
+        $manifest.allowed_extensions = @($ExtensionId)
+    } else {
+        $manifest.allowed_origins = @("chrome-extension://$ExtensionId/")
+    }
+    [IO.File]::WriteAllText($stagedManifest, ($manifest | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $stagedBinary -Destination $binaryPath -Force
     Move-Item -LiteralPath $stagedManifest -Destination $manifestPath -Force
     New-Item -Path $registration -Force | Out-Null
     Set-Item -LiteralPath $registration -Value $manifestPath
     if ((Get-Item -LiteralPath $registration).GetValue('') -cne $manifestPath) {
-        throw 'Chrome Native Messaging registration could not be verified.'
+        throw 'Native Messaging registration could not be verified.'
     }
-    Write-Output "Installed native binary. Chrome manifest: $manifestPath"
+    Write-Output "Installed native binary. Manifest: $manifestPath"
 } finally {
     foreach ($temporary in @($stagedBinary, $stagedManifest)) {
         if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }

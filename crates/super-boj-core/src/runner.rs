@@ -40,9 +40,12 @@ pub enum Language {
     Swift,
     Perl,
     Bash,
+    Awk,
+    Sed,
+    Tcl,
 }
 
-pub const LANGUAGES: [Language; 11] = [
+pub const LANGUAGES: [Language; 14] = [
     Language::Rust,
     Language::C,
     Language::Cpp,
@@ -54,6 +57,9 @@ pub const LANGUAGES: [Language; 11] = [
     Language::Swift,
     Language::Perl,
     Language::Bash,
+    Language::Awk,
+    Language::Sed,
+    Language::Tcl,
 ];
 
 impl Language {
@@ -70,6 +76,9 @@ impl Language {
             Self::Swift => "swift",
             Self::Perl => "perl",
             Self::Bash => "bash",
+            Self::Awk => "awk",
+            Self::Sed => "sed",
+            Self::Tcl => "tcl",
         }
     }
 
@@ -85,6 +94,9 @@ impl Language {
             Self::Swift => (&["swiftc"], None),
             Self::Perl => (&["perl"], None),
             Self::Bash => (&["bash"], None),
+            Self::Awk => (&["gawk", "awk"], None),
+            Self::Sed => (&["gsed", "sed"], None),
+            Self::Tcl => (&["tclsh"], None),
             Self::Java => {
                 let compiler = executable("javac")?;
                 let runtime =
@@ -108,10 +120,13 @@ impl Language {
             Self::Swift => "Main.swift",
             Self::Perl => "Main.pl",
             Self::Bash => "Main.sh",
+            Self::Awk => "Main.awk",
+            Self::Sed => "Main.sed",
+            Self::Tcl => "Main.tcl",
         }
     }
 
-    fn compiler_arguments(self, binary: &std::path::Path) -> Vec<std::ffi::OsString> {
+    fn compiler_arguments(self, binary: &std::path::Path) -> Option<Vec<std::ffi::OsString>> {
         let mut arguments: Vec<_> = match self {
             Self::Rust => vec!["--edition=2021", "-O", self.filename(), "-o"],
             Self::C | Self::Cpp => vec![
@@ -131,6 +146,7 @@ impl Language {
             Self::Python => vec!["-W", "ignore", "-m", "py_compile", self.filename()],
             Self::Java => vec!["--release", "11", "-encoding", "UTF-8", self.filename()],
             Self::Javascript => vec!["--check", self.filename()],
+            Self::Awk | Self::Sed | Self::Tcl => return None,
             Self::Ruby => vec!["-c", self.filename()],
             Self::Perl => vec!["-c", self.filename()],
             Self::Bash => vec!["-n", self.filename()],
@@ -152,7 +168,7 @@ impl Language {
         if matches!(self, Self::Go) {
             arguments.push(self.filename().into());
         }
-        arguments
+        Some(arguments)
     }
 
     fn native_binary(self) -> bool {
@@ -276,25 +292,36 @@ async fn probe(language: Language) -> Value {
         return json!({"language":language,"available":false,"path":path});
     };
     let mut cmd = command(path.clone(), cwd.path());
-    cmd.arg(match language {
-        Language::Java => "-version",
-        Language::Go => "version",
-        _ => "--version",
-    });
+    let mut input = String::new();
+    match language {
+        Language::Awk => cmd.arg("BEGIN { exit 0 }"),
+        Language::Sed => cmd.args(["-n", ""]),
+        Language::Tcl => {
+            input.push_str("puts [info patchlevel]\n");
+            &mut cmd
+        }
+        Language::Go => cmd.arg("version"),
+        Language::Java => cmd.arg("-version"),
+        _ => cmd.arg("--version"),
+    };
     let (_cancel, receiver) = watch::channel(false);
     let timeout_ms = if matches!(language, Language::Swift) {
         15_000
     } else {
         3_000
     };
-    match execute(cmd, String::new(), timeout_ms, receiver).await {
+    match execute(cmd, input, timeout_ms, receiver).await {
         Ok(result) if result.success => {
             let version = if result.stdout.is_empty() {
                 &result.stderr
             } else {
                 &result.stdout
             };
-            json!({"language":language,"available":true,"path":path,"version":version.lines().find(|line| !line.trim().is_empty())})
+            let mut response = json!({"language":language,"available":true,"path":path});
+            if let Some(version) = version.lines().find(|line| !line.trim().is_empty()) {
+                response["version"] = json!(version);
+            }
+            response
         }
         _ => json!({"language":language,"available":false,"path":path}),
     }
@@ -544,43 +571,48 @@ pub async fn run(request: Run, cancel: watch::Receiver<bool>) -> Result<Value> {
     } else {
         "solution"
     });
-    let mut compile = command(compiler.clone(), directory.path());
-    compile.args(request.language.compiler_arguments(&binary));
-    if matches!(request.language, Language::Go) {
-        compile.envs([
-            ("GOENV", "off"),
-            ("GO111MODULE", "off"),
-            ("GOTOOLCHAIN", "local"),
-            ("GOPROXY", "off"),
-            ("GOSUMDB", "off"),
-            ("CGO_ENABLED", "0"),
-        ]);
-        #[cfg(windows)]
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            compile.env("LOCALAPPDATA", local);
-        } else {
-            compile.env("GOCACHE", directory.path().join("go-cache"));
+    let compile_duration = if let Some(arguments) = request.language.compiler_arguments(&binary) {
+        let mut compile = command(compiler.clone(), directory.path());
+        compile.args(arguments);
+        if matches!(request.language, Language::Go) {
+            compile.envs([
+                ("GOENV", "off"),
+                ("GO111MODULE", "off"),
+                ("GOTOOLCHAIN", "local"),
+                ("GOPROXY", "off"),
+                ("GOSUMDB", "off"),
+                ("CGO_ENABLED", "0"),
+            ]);
+            #[cfg(windows)]
+            if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+                compile.env("LOCALAPPDATA", local);
+            } else {
+                compile.env("GOCACHE", directory.path().join("go-cache"));
+            }
         }
-    }
-    let compiled = execute(
-        compile,
-        String::new(),
-        request.compile_timeout_ms.unwrap_or(30_000),
-        cancel.clone(),
-    )
-    .await?;
-    if !compiled.success {
-        let status = match compiled.reason {
-            Some("TIME_LIMIT_EXCEEDED") => "COMPILE_TIMEOUT",
-            Some(reason) => reason,
-            None => "COMPILE_ERROR",
-        };
-        return Ok(
-            json!({"jobId":id,"status":status,"stdout":compiled.stdout,"stderr":compiled.stderr,
-            "exitCode":compiled.exit_code,"compileDurationMs":compiled.duration,
-            "outputTruncated":status == "OUTPUT_LIMIT_EXCEEDED"}),
-        );
-    }
+        let compiled = execute(
+            compile,
+            String::new(),
+            request.compile_timeout_ms.unwrap_or(30_000),
+            cancel.clone(),
+        )
+        .await?;
+        if !compiled.success {
+            let status = match compiled.reason {
+                Some("TIME_LIMIT_EXCEEDED") => "COMPILE_TIMEOUT",
+                Some(reason) => reason,
+                None => "COMPILE_ERROR",
+            };
+            return Ok(
+                json!({"jobId":id,"status":status,"stdout":compiled.stdout,"stderr":compiled.stderr,
+                "exitCode":compiled.exit_code,"compileDurationMs":compiled.duration,
+                "outputTruncated":status == "OUTPUT_LIMIT_EXCEEDED"}),
+            );
+        }
+        compiled.duration
+    } else {
+        0
+    };
     #[cfg(target_os = "macos")]
     if request.language.native_binary() {
         prepare_compiler_output(&binary)?;
@@ -602,6 +634,14 @@ pub async fn run(request: Run, cancel: watch::Receiver<bool>) -> Result<Value> {
             }
             Language::Javascript | Language::Ruby | Language::Perl | Language::Bash => {
                 let mut cmd = command(compiler.clone(), directory.path());
+                cmd.arg(filename);
+                cmd
+            }
+            Language::Awk | Language::Sed | Language::Tcl => {
+                let mut cmd = command(compiler.clone(), directory.path());
+                if matches!(request.language, Language::Awk | Language::Sed) {
+                    cmd.arg("-f");
+                }
                 cmd.arg(filename);
                 cmd
             }
@@ -640,7 +680,7 @@ pub async fn run(request: Run, cancel: watch::Receiver<bool>) -> Result<Value> {
             .expected_output
             .map(|expected| outcome.success && normalize(&expected) == normalize(&outcome.stdout));
         results.push(json!({"jobId":id,"status":status,"stdout":outcome.stdout,"stderr":outcome.stderr,
-            "exitCode":outcome.exit_code,"compileDurationMs":compiled.duration,"executionDurationMs":outcome.duration,
+            "exitCode":outcome.exit_code,"compileDurationMs":compile_duration,"executionDurationMs":outcome.duration,
             "outputTruncated":status == "OUTPUT_LIMIT_EXCEEDED","passed":passed}));
         if status == "CANCELLED" {
             break;

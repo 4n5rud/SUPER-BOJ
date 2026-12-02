@@ -48,6 +48,28 @@ x64용 바이너리를 준비하고 PowerShell에서 실행합니다.
 
 등록 키는 `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.superboj.core`입니다. 바이너리와 manifest는 `%LOCALAPPDATA%\SUPER_BOJ` 아래에 설치됩니다.
 
+## Firefox에서 설치하기
+
+Firefox 128 이상에서 `pnpm build:firefox`로 빌드합니다. `about:debugging#/runtime/this-firefox`의 **임시 부가 기능 로드**에서 `apps/extension/.output/firefox-mv3/manifest.json`을 선택합니다. Firefox를 재시작하면 임시 확장을 다시 로드해야 합니다.
+
+Rust Core는 `cargo build --locked --release`로 빌드하고, 해당 운영체제에서 다음 명령을 실행합니다.
+
+```sh
+# macOS
+bash installers/macos/install.sh super-boj@4n5rud.github.io target/release/super-boj-core
+# Linux
+bash installers/linux/install.sh super-boj@4n5rud.github.io target/release/super-boj-core
+```
+
+```powershell
+# Windows
+& .\installers\windows\install.ps1 -ExtensionId 'super-boj@4n5rud.github.io' -Binary .\target\release\super-boj-core.exe
+```
+
+Firefox Native Messaging 등록은 macOS의 `~/Library/Application Support/Mozilla/NativeMessagingHosts`, Linux의 `~/.mozilla/native-messaging-hosts`, Windows의 `HKCU\Software\Mozilla\NativeMessagingHosts`를 사용합니다. 도구 모음의 **SUPER_BOJ** 버튼으로 사이드바를 열고 **설정 → 연결 테스트**를 실행합니다.
+
+Firefox 등록만 제거하려면 Unix 제거 스크립트에 `firefox`를, Windows 제거 스크립트에 `-Browser Firefox`를 전달합니다. 같은 사용자 계정의 다른 수동 브라우저 등록이 남아 있으면 공유 Core를 유지합니다. [Firefox Native Messaging 등록 문서](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_manifests)
+
 ## 연결 확인
 
 설치 후 확장을 다시 로드하고 사이드 패널에서 연결을 확인합니다. 설치 스크립트는 호스트 실행과 등록을 확인하며, Chrome에서 실제로 연결할 때 프로토콜 버전과 컴파일러를 한 번 더 확인합니다. 오류가 나면 등록된 확장 ID, Chrome 사용자 프로필, 바이너리 아키텍처, `doctor`의 컴파일러 탐지 결과를 확인합니다.

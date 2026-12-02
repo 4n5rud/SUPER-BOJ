@@ -15,8 +15,13 @@ struct Host {
 
 impl Host {
     fn start() -> Self {
+        Self::start_with_arguments(&[])
+    }
+
+    fn start_with_arguments(args: &[&str]) -> Self {
         let data_dir = tempfile::tempdir().unwrap();
         let mut host = Command::new(env!("CARGO_BIN_EXE_super-boj-core"))
+            .args(args)
             .env("SUPER_BOJ_DATA_DIR", data_dir.path().join("sandbox"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -78,6 +83,18 @@ impl Host {
     }
 }
 
+#[test]
+fn firefox_native_messaging_launch_accepts_the_manifest_and_extension_id() {
+    let manifest = tempfile::tempdir()
+        .unwrap()
+        .path()
+        .join("com.superboj.core.json");
+    let mut host =
+        Host::start_with_arguments(&[manifest.to_str().unwrap(), "super-boj@4n5rud.github.io"]);
+    assert_eq!(host.request("PING", json!({}))["status"], "PONG");
+    assert!(host.finish().success());
+}
+
 impl Drop for Host {
     fn drop(&mut self) {
         let _ = self.child.kill();
@@ -115,6 +132,9 @@ fn core_language_profiles_execute_when_their_tools_are_installed() {
         ("swift", "let nums = readLine()!.split(separator: \" \").compactMap { Int($0) }; print(nums[0] + nums[1])"),
         ("perl", "my ($a, $b) = split ' ', <STDIN>; print $a + $b, \"\\n\";"),
         ("bash", "read -r a b\nprintf '%s\\n' \"$((a + b))\""),
+        ("awk", "{ print $1 + $2 }"),
+        ("sed", "s/^1 2$/3/"),
+        ("tcl", "lassign [split [gets stdin]] a b\nputs [expr {$a + $b}]"),
     ] {
         let profile = tools["toolchains"].as_array().unwrap().iter()
             .find(|item| item["language"] == language).expect(language);

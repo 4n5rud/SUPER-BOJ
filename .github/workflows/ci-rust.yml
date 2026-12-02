@@ -34,6 +34,8 @@ jobs:
             Linux) installer=linux ;;
           esac
           HOME="$sandbox_home" "installers/$installer/install.sh" abcdefghijklmnopabcdefghijklmnop target/debug/super-boj-core
+          HOME="$sandbox_home" "installers/$installer/install.sh" super-boj@4n5rud.github.io target/debug/super-boj-core
+          HOME="$sandbox_home" "installers/$installer/uninstall.sh" firefox
           HOME="$sandbox_home" "installers/$installer/uninstall.sh"
       - name: Verify Windows installation and removal
         if: runner.os == 'Windows'
@@ -42,6 +44,8 @@ jobs:
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'SUPER_BOJ 한글 User'
           try {
               & ./installers/windows/install.ps1 -ExtensionId abcdefghijklmnopabcdefghijklmnop -Binary ./target/debug/super-boj-core.exe
+              & ./installers/windows/install.ps1 -ExtensionId 'super-boj@4n5rud.github.io' -Binary ./target/debug/super-boj-core.exe
+              & ./installers/windows/uninstall.ps1 -Browser Firefox
           } finally {
               & ./installers/windows/uninstall.ps1
           }

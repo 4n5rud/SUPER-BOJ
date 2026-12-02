@@ -6,6 +6,7 @@
     "typecheck": "pnpm --filter @super-boj/extension typecheck",
     "lint": "pnpm --filter @super-boj/extension lint",
     "test": "pnpm --filter @super-boj/extension test",
-    "build": "pnpm --filter @super-boj/extension build"
+    "build": "pnpm --filter @super-boj/extension build",
+    "build:firefox": "pnpm --filter @super-boj/extension build:firefox"
   }
 }

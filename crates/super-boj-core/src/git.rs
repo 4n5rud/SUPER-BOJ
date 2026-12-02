@@ -1737,6 +1737,9 @@ mod tests {
                 "Main.swift",
                 "Main.pl",
                 "Main.sh",
+                "Main.awk",
+                "Main.sed",
+                "Main.tcl",
             ])
             .enumerate()
         {

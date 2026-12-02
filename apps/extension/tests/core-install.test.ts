@@ -1,9 +1,15 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { coreInstaller } from '../adapters/core-install';
+import { coreInstaller, firefoxInstallationGuide } from '../adapters/core-install';
 
 const storeId = 'abcdefghijklmnopabcdefghijklmnop';
 
 afterEach(() => vi.unstubAllGlobals());
+
+test('offers Firefox setup instructions only for the pinned Firefox extension ID', () => {
+  vi.stubGlobal('__SUPER_BOJ_STORE_EXTENSION_ID__', '');
+  expect(coreInstaller('super-boj@4n5rud.github.io', { os: 'mac', arch: 'arm64' })).toBe(firefoxInstallationGuide);
+  expect(coreInstaller('different@4n5rud.github.io', { os: 'mac', arch: 'arm64' })).toBeUndefined();
+});
 
 test('offers only a package for the configured store extension and supported platform', () => {
   vi.stubGlobal('__SUPER_BOJ_STORE_EXTENSION_ID__', storeId);

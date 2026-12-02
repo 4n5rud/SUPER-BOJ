@@ -332,6 +332,33 @@ fn import_fills_missing_time_and_memory_of_an_accepted_submission() {
 }
 
 #[test]
+fn archive_label_matches_the_new_tcl_runner_without_rewriting_the_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = Host::start(dir.path());
+    connect_repository(&mut host, dir.path(), true);
+    let mut submission = json!({
+        "accountContext": "alice", "problemId": 1330, "problemTitle": "두 수 비교하기",
+        "submissionId": "311", "source": "puts 3", "language": "Tcl", "rawVerdict": "Accepted",
+    });
+    assert_eq!(
+        host.ok("IMPORT_ACCEPTED_SUBMISSION", submission.clone())["duplicate"],
+        false
+    );
+    submission["language"] = json!("tcl");
+    assert_eq!(
+        host.ok("IMPORT_ACCEPTED_SUBMISSION", submission)["duplicate"],
+        true
+    );
+    assert_eq!(
+        host.ok(
+            "GET_ATTEMPT",
+            json!({"accountContext":"alice","submissionId":"311"})
+        )["language"],
+        "Tcl"
+    );
+}
+
+#[test]
 fn imports_accepted_submission_once_without_a_preparation_record() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = Host::start(dir.path());
